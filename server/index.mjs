@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { limiter } from './limit.mjs';
 
 // в разработке (--dev) сервер всегда на 3000: туда смотрит прокси Vite, а PORT из окружения может принадлежать Vite
 const PORT = process.argv.includes('--dev') ? 3000 : Number(process.env.PORT) || 3000;
@@ -20,6 +21,14 @@ const rooms = new Map();
 /** @type {Map<string, number>} распущенные комнаты → когда; код какое-то время не занимаем заново */
 const disbanded = new Map();
 const DISBAND_TTL = 6 * 60 * 60_000;
+
+// защита от флуда: добавление видео — это запрос к YouTube и строка в чате, незнакомое видео в /api/video —
+// три запроса наружу. Считаем по адресу: новая вкладка или чистый localStorage счёт не сбрасывают
+// shortcut: адрес берём целиком, меняя адреса внутри своего IPv6 /64 лимит обходят; сужать до /64, если начнут
+const addLimit = limiter(15, 2000);
+const infoLimit = limiter(20, 3000);
+// на Render перед нами Cloudflare: настоящий адрес в заголовке. Без него заголовок подделывается — не верим
+const clientIp = (req) => (process.env.RENDER_EXTERNAL_URL && req.headers['cf-connecting-ip']) || req.socket.remoteAddress;
 
 const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
@@ -163,16 +172,26 @@ async function sponsorSegments(id) {
   return out;
 }
 
-async function videoInfo(id) {
-  const c = infoCache.get(id);
-  if (c && now() - c.at < INFO_TTL) return c.data;
+async function loadInfo(id) {
   const [page, v, sb] = await Promise.allSettled([watchPage(id), votes(id), sponsorSegments(id)]);
-  const data = {
+  return {
     storyboard: page.status === 'fulfilled' ? page.value.storyboard : null,
     chapters: page.status === 'fulfilled' ? page.value.chapters : [],
     sponsor: sb.status === 'fulfilled' ? sb.value : [],
     ...(v.status === 'fulfilled' ? v.value : { likes: null, dislikes: null, views: null }),
   };
+}
+
+const cachedInfo = (id) => {
+  const c = infoCache.get(id);
+  return c && now() - c.at < INFO_TTL ? c.data : null;
+};
+
+/** в кэше лежит сам запрос, а не ответ: новое видео вся комната просит разом, а наружу уходит один запрос */
+function videoInfo(id) {
+  let data = cachedInfo(id);
+  if (data) return data;
+  data = loadInfo(id);
   infoCache.set(id, { at: now(), data });
   if (infoCache.size > 2000) infoCache.delete(infoCache.keys().next().value);
   return data;
@@ -328,7 +347,7 @@ class Room {
   }
 }
 
-/** @typedef {{ id: string, cid: string, name: string, color: string, ws: import('ws').WebSocket, room: Room }} Member */
+/** @typedef {{ id: string, cid: string, name: string, color: string, ws: import('ws').WebSocket, room: Room, ip: string }} Member */
 
 function getRoom(id) {
   let r = rooms.get(id);
@@ -344,6 +363,7 @@ const handlers = {
     const videoId = parseVideoId(d.url);
     if (!videoId) return room.send(m.ws, { t: 'error', text: 'Не похоже на ссылку YouTube' });
     if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
+    if (!addLimit(m.ip)) return room.send(m.ws, { t: 'error', text: 'Слишком много видео подряд — подожди пару секунд' });
     const meta = await videoMeta(videoId);
     if (!meta) return room.send(m.ws, { t: 'error', text: 'Видео недоступно или приватное' });
     if (!rooms.has(room.id)) return;
@@ -600,6 +620,8 @@ const server = http.createServer((req, res) => {
   }
   const vi = url.pathname.match(/^\/api\/video\/([\w-]{11})$/);
   if (vi) {
+    // в счёт идут только незнакомые видео: готовое из кэша наружу не ходит
+    if (!cachedInfo(vi[1]) && !infoLimit(clientIp(req))) return json(res, 429, { error: 'too many requests' });
     videoInfo(vi[1]).then(
       (data) => json(res, 200, data),
       () => json(res, 502, { error: 'youtube unavailable' }),
@@ -639,9 +661,10 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
   /** @type {Member | null} */
   let me = null;
+  const ip = clientIp(req);
   ws.isAlive = true;
   ws.on('error', () => {}); // битый или слишком большой кадр: ws закроет только это соединение, без обработчика падает весь процесс
   ws.on('pong', () => (ws.isAlive = true));
@@ -672,7 +695,7 @@ wss.on('connection', (ws) => {
       if (fresh) room.joinOrder.set(cid, now());
       if (!room.leaderCid) room.leaderCid = room.creatorCid = cid; // создатель комнаты — ведущий
       const sameCid = [...room.members.values()].find((x) => x.cid === cid);
-      me = { id: uid(10), cid, name: clip(d.name, 24) || 'Гость', color: sameCid?.color ?? COLORS[room.colorIdx++ % COLORS.length], ws, room };
+      me = { id: uid(10), cid, name: clip(d.name, 24) || 'Гость', color: sameCid?.color ?? COLORS[room.colorIdx++ % COLORS.length], ws, room, ip };
       room.members.set(me.id, me);
       room.emptySince = 0;
       room.send(ws, { t: 'welcome', you: me.id, room: room.snapshot(), chat: room.chat, now: now() });
@@ -722,6 +745,8 @@ setInterval(() => {
     ws.isAlive = false;
     ws.ping();
   }
+  addLimit.sweep();
+  infoLimit.sweep();
   for (const [id, t] of disbanded) if (now() - t > DISBAND_TTL) disbanded.delete(id);
   for (const [id, r] of rooms) if (r.members.size === 0 && r.emptySince && now() - r.emptySince > ROOM_TTL) rooms.delete(id);
 }, 30_000);

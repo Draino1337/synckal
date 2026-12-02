@@ -71,11 +71,35 @@
     padding: 0 12px;
   }
 }
+.now-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 2px;
+}
 .now {
   display: grid;
+  flex: 1;
   gap: 6px;
   min-width: 0;
-  padding: 0 2px;
+}
+/* котик под видео (RoomCat.tsx); ширина с запасом под «zzZ», чтобы соседи не дёргались */
+.room-cat {
+  flex: none;
+  width: 11ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--a);
+  font: 700 11px/11px var(--mono);
+  text-align: left;
+  white-space: pre;
+  user-select: none;
+  cursor: grab;
+  touch-action: none; /* чтобы пальцем можно было гладить, а не прокручивать страницу */
+}
+.room-cat:active {
+  cursor: grabbing;
 }
 .now-title {
   color: var(--ink);
@@ -1104,6 +1128,13 @@ button.q-thumb:focus-visible svg {
   }
   .now-title {
     font-size: 17px;
+  }
+  .now-row {
+    gap: 8px;
+  }
+  .room-cat {
+    font-size: 9px;
+    line-height: 9px;
   }
   .q-modes {
     width: 100%;

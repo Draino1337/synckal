@@ -67,7 +67,7 @@ const GLITCH = 450; // мс рассыпания под курсором
 const CLS: Record<K, string> = { [K.None]: '', [K.Cat]: 'k', [K.Face]: 'f', [K.Govno]: 'g', [K.Review]: 'r', [K.Cursor]: 'c' };
 
 /** котик в момент t: моргание, хвост, мордочка под курсором */
-function cat(t: number, hov: boolean, still: boolean) {
+export function cat(t: number, hov: boolean, still: boolean) {
   t = Math.max(0, t); // метка кадра rAF бывает раньше t0 — отрицательный индекс сломал бы хвост
   const g = CAT.map((r) => [...r]);
   const tail = still ? TAIL[0] : TAIL[Math.floor(t / (hov ? 130 : 520)) % TAIL.length];

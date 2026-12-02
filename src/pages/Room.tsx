@@ -10,6 +10,7 @@ import { Users } from '../components/Users.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useVideoInfo } from '../lib/videoInfo.ts';
 import { Votes } from '../components/Votes.tsx';
+import { RoomCat } from '../components/RoomCat.tsx';
 
 function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n: string) => void; onCancel?: () => void }) {
   const [name, setName] = useState(initial);
@@ -179,20 +180,23 @@ export function Room({ id }: { id: string }) {
               <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} skip={room.skip} notify={notify} info={info} sponsor={room.settings.sponsor} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
-            <div className="now">
-              {room.player.videoId ? (
-                <>
-                  <h2 className="now-title" title={room.player.title}>
-                    {room.player.title}
-                  </h2>
-                  <div className="now-meta">
-                    {room.player.author && <small>{room.player.author}</small>}
-                    <Votes info={info} />
-                  </div>
-                </>
-              ) : (
-                <span className="label">Ничего не играет</span>
-              )}
+            <div className="now-row">
+              <div className="now">
+                {room.player.videoId ? (
+                  <>
+                    <h2 className="now-title" title={room.player.title}>
+                      {room.player.title}
+                    </h2>
+                    <div className="now-meta">
+                      {room.player.author && <small>{room.player.author}</small>}
+                      <Votes info={info} />
+                    </div>
+                  </>
+                ) : (
+                  <span className="label">Ничего не играет</span>
+                )}
+              </div>
+              <RoomCat playing={!!room.player.videoId && room.player.playing} users={room.users} />
             </div>
           </div>
         </div>
