@@ -1,18 +1,23 @@
-/* ───────── главная: заголовок с действиями на первом экране, комнаты — справа (на узком экране — ниже) ───────── */
+/* ───────── главная: заголовок с действиями и лента комнат под ними — одной группой на первом экране,
+   чуть выше середины, чтобы ничего не листать ───────── */
 .home {
-  padding-bottom: 72px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 44px;
+  min-height: calc(100vh - var(--hdr));
+  min-height: calc(100svh - var(--hdr));
+  padding-top: 24px;
+  padding-bottom: max(24px, 6vh);
 }
 .hero {
   display: grid;
-  align-content: center;
   justify-items: start;
   gap: 36px;
-  min-height: calc(82vh - var(--hdr));
-  min-height: calc(82svh - var(--hdr));
-  padding: 48px 0 32px;
 }
+/* на невысоком экране заголовок мельче, чтобы лента комнат влезла целиком */
 .hero-h {
-  font-size: clamp(40px, 7.4vw, 84px);
+  font-size: clamp(40px, min(7.4vw, 10.5vh), 84px);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.045em;
@@ -43,21 +48,34 @@
   font-size: 14px;
 }
 
-/* ───────── список комнат ───────── */
+/* ───────── лента комнат: карточки в ряд, лишние листаются вбок ───────── */
 .rooms {
   display: grid;
-  gap: 18px;
+  gap: 14px;
+  min-width: 0;
 }
 .rooms-none {
   color: var(--ink);
   font-size: 15px;
 }
+/* лента выходит в поля .wrap, чтобы подпрыгнувшая карточка и края не обрезались,
+   а первая карточка стояла ровно под заголовком */
 .rooms-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: 252px;
   gap: 14px;
+  margin: -4px -16px 0;
+  padding: 4px 16px 10px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scroll-padding: 0 16px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line3) transparent;
 }
 .rc {
+  scroll-snap-align: start;
   display: grid;
   align-content: start;
   gap: 12px;
@@ -185,69 +203,23 @@
   font-style: normal;
 }
 
-/* широкий экран: комнаты — колонкой справа от заголовка, чтобы не листать страницу.
-   Если комнат много, листается сама колонка */
-@media (min-width: 1100px) {
+@media (max-height: 760px) {
   .home {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 340px;
-    align-items: center;
-    gap: 56px;
-    max-width: 1240px;
-    min-height: calc(100vh - var(--hdr));
-    min-height: calc(100svh - var(--hdr));
-    padding-bottom: 0;
+    gap: 32px;
+    padding-top: 16px;
+    padding-bottom: 16px;
   }
   .hero {
-    min-height: 0;
-  }
-  /* колонка уже экрана: «Смотрим YouTube» должно влезть в одну строку */
-  .hero-h {
-    font-size: clamp(40px, 6.4vw, 84px);
-  }
-  .rooms {
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 14px;
-    max-height: calc(100vh - var(--hdr) - 64px);
-    max-height: calc(100svh - var(--hdr) - 64px);
-  }
-  /* отступы — место под подпрыгивание карточки и полосу прокрутки */
-  .rooms-grid {
-    grid-template-columns: 1fr;
-    gap: 10px;
-    margin: -4px -10px -4px 0;
-    padding: 4px 10px 4px 0;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--line3) transparent;
-  }
-  .rc {
-    grid-template-columns: 132px minmax(0, 1fr);
-    align-items: start;
-  }
-  .rc-tv {
-    font-size: 11px;
-  }
-  .rc-state {
-    left: 4px;
-    top: 4px;
-    height: 17px;
-    padding: 0 5px;
-    font-size: 9.5px;
-  }
-  .rc-body {
-    gap: 3px;
-    padding: 0 4px 0 0;
-  }
-  .rc-video {
-    font-size: 14px;
-  }
-  .rc-foot {
-    margin-top: 3px;
+    gap: 28px;
   }
 }
-
 @media (max-width: 560px) {
+  .home {
+    gap: 40px;
+  }
+  .rooms-grid {
+    grid-auto-columns: 236px;
+  }
   .hero-cta,
   .join {
     width: 100%;
