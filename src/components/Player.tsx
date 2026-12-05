@@ -15,6 +15,7 @@ interface Props {
   notify: (text: string) => void;
   info: VideoInfo | null;
   sponsor: boolean; // комната пропускает рекламу — показываем вставки на дорожке
+  onDur?: (d: number) => void; // длина видео наружу — для карточки «сейчас» в очереди
 }
 
 const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -30,7 +31,7 @@ const DRIFT_PAUSED = 0.15; // на паузе перемотка ничего н
  * и не путалось с подстройкой. Раз в 250 мс сверяем плеер с состоянием комнаты:
  * то ли видео, играет/пауза, скорость, позиция (с поправкой на серверные часы).
  */
-export function Player({ player, serverNow, canControl, send, skip, notify, info, sponsor }: Props) {
+export function Player({ player, serverNow, canControl, send, skip, notify, info, sponsor, onDur }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -90,6 +91,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
   const [blocked, setBlocked] = useState(false); // браузер не дал включить звук — играем без звука
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
+  useEffect(() => onDur?.(dur), [dur, onDur]);
   const [buf, setBuf] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -117,6 +119,13 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
   const [levels, setLevels] = useState<string[]>([]);
   const [actual, setActual] = useState('');
   const [flash, setFlash] = useState(0); // крупная надпись с новым качеством поверх видео
+  // сменилось видео — фиолетовые пиксели рассыпаются, открывая новое (при «уменьшить движение» — без них)
+  const [chan, setChan] = useState(0);
+  const shownVid = useRef(player.videoId);
+  useEffect(() => {
+    if (player.videoId && player.videoId !== shownVid.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) setChan((n) => n + 1);
+    shownVid.current = player.videoId;
+  }, [player.videoId]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = screen.current!;
@@ -525,10 +534,21 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
         {has && poster && error === null && (
           <div className="pl-poster">
             <Poster id={player.videoId!} />
-            <span className="pl-poster-tag px px-raised">
-              <Icon name={player.playing ? 'tv' : 'pause'} size={14} />
-              {player.playing ? 'Загружаем…' : `Пауза · ${fmtTime(cur)}`}
-            </span>
+            {player.playing && (
+              <span className="pl-poster-tag px px-raised">
+                <Icon name="tv" size={14} />
+                Загружаем…
+              </span>
+            )}
+          </div>
+        )}
+        {/* пауза: картинка (или обложка) темнеет, поверх — крупная пиксельная надпись и время */}
+        {has && !player.playing && error === null && (
+          <div className="pl-paused" aria-hidden="true">
+            <b>
+              пауза<i className="caret" />
+            </b>
+            <span>{fmtTime(cur)}</span>
           </div>
         )}
         {/* перехватываем клики по видео: управление только через наши кнопки */}
@@ -559,6 +579,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
             {qLabel(quality)}
           </div>
         )}
+        {chan > 0 && <Swap key={chan} />}
       </div>
 
       <div className="pl-bar">
@@ -698,6 +719,46 @@ function SeekPreview({ width, x, t, dur, info }: { width: number; x: number | nu
   );
 }
 
+const SWAP_MS = 750;
+const SWAP = ['#1b1730', '#2a2442', '#3d3466', '#5a4d99', '#7e6fc4']; // от глубокого фиолетового к лавандовому
+const LIT = '#d9cffd';
+
+/** Смена видео: экран застилают фиолетовые пиксели и рассыпаются волной от центра к краям, открывая новое видео;
+    перед тем как исчезнуть, пиксель вспыхивает лавандовым. */
+function Swap() {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const [on, setOn] = useState(true);
+  useEffect(() => {
+    const c = ref.current!;
+    const ctx = c.getContext('2d')!;
+    const W = c.width;
+    const H = c.height;
+    // at — когда пиксель исчезнет, доля длины перехода: дальше от центра — позже, плюс немного случайности
+    const cells: { x: number; y: number; at: number; c: string }[] = [];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const d = Math.hypot((x + 0.5) / W - 0.5, (y + 0.5) / H - 0.5) / 0.71;
+        cells.push({ x, y, at: 0.15 + d * 0.5 + Math.random() * 0.3, c: SWAP[(Math.random() * SWAP.length) | 0] });
+      }
+    const t0 = performance.now();
+    let raf = 0;
+    const frame = (now: number) => {
+      const k = (now - t0) / SWAP_MS;
+      if (k >= 1) return setOn(false);
+      raf = requestAnimationFrame(frame);
+      ctx.clearRect(0, 0, W, H);
+      for (const p of cells) {
+        if (k >= p.at) continue;
+        ctx.fillStyle = p.at - k < 0.06 ? LIT : p.c;
+        ctx.fillRect(p.x, p.y, 1, 1);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return on ? <canvas ref={ref} className="pl-swap" width={32} height={18} aria-hidden="true" /> : null;
+}
+
 /** Обложка видео: maxres, а если её нет (YouTube отдаёт заглушку 120×90) — hq */
 function Poster({ id }: { id: string }) {
   const [hq, setHq] = useState(false);
@@ -712,7 +773,7 @@ function Poster({ id }: { id: string }) {
   );
 }
 
-const TV = String.raw`   \  /
+export const TV = String.raw`   \  /
  ___\/___
 |  ____  |
 | |    | |

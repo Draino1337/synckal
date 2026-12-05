@@ -5,6 +5,7 @@ import { Saturn } from './components/Saturn.tsx';
 import { AsciiLogo } from './components/AsciiLogo.tsx';
 import { Home } from './pages/Home.tsx';
 import { Room } from './pages/Room.tsx';
+import { WINTER } from './lib/util.ts';
 
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -42,18 +43,17 @@ export default function App() {
         <>
           <header className="hdr">
             <div className="hdr-in">
-              <a href="/" onClick={(e) => (location.pathname === "/" ? (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" })) : link(e))} className="logo" aria-label="synckal — на главную">
-                <AsciiLogo />
-                <b className="logo-txt">
-                  sync<span>kal</span>
-                </b>
+              <a href="/" onClick={(e) => (location.pathname === "/" ? (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" })) : link(e))} className="logo" aria-label="divan.watch — на главную">
+                <AsciiLogo path={roomId ? '/r/' + roomId : ''} />
               </a>
-              {roomId && (
-                <a href="/" onClick={link} className="hdr-home btn btn-ghost btn-sm">
-                  Все комнаты
-                </a>
-              )}
             </div>
+            {WINTER && (
+              <div className="garland" aria-hidden="true">
+                {Array.from({ length: 120 }, (_, i) => (
+                  <i key={i} />
+                ))}
+              </div>
+            )}
           </header>
           <main key={section} className={section === first.current && isHome ? 'page intro-in' : 'page'}>
             {roomId ? (

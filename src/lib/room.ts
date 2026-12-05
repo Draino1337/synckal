@@ -46,6 +46,14 @@ export interface ChatMsg {
   uid?: string;
   name?: string;
   color?: string;
+  play?: { vid: string; title: string; by: string }; // «включает» — карточка с обложкой
+}
+
+/** кто-то в комнате погладил котика; n растёт с каждым поглаживанием */
+export interface Pet {
+  name: string;
+  color: string;
+  n: number;
 }
 
 export type Status = 'connecting' | 'open' | 'reconnecting' | 'kicked' | 'disbanded';
@@ -65,6 +73,7 @@ export function useRoom(roomId: string, name: string | null) {
   const [chat, setChat] = useState<ChatMsg[]>([]);
   const [you, setYou] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
+  const [pet, setPet] = useState<Pet | null>(null);
   const ws = useRef<WebSocket | null>(null);
   const offset = useRef(0);
   const bestRtt = useRef(Infinity);
@@ -147,6 +156,9 @@ export function useRoom(roomId: string, name: string | null) {
           case 'error':
             notify(d.text);
             break;
+          case 'pet':
+            setPet((p) => ({ name: d.name, color: d.color, n: (p?.n ?? 0) + 1 }));
+            break;
           case 'kicked':
             closed = true;
             setStatus('kicked');
@@ -180,5 +192,5 @@ export function useRoom(roomId: string, name: string | null) {
     if (name && status === 'open') send({ t: 'name', name });
   }, [name, status, send]);
 
-  return { status, room, chat, you, send, serverNow, toast, notify };
+  return { status, room, chat, you, send, serverNow, toast, notify, pet };
 }

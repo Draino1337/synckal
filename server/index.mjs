@@ -339,8 +339,9 @@ class Room {
       this.sync();
     }, Math.max(0, ((seg[0] - pos) / p.rate) * 1000));
   }
-  say(text, from) {
-    const msg = { id: uid(10), ts: now(), text, ...(from ? { uid: from.id, name: from.name, color: from.color } : { sys: true }) };
+  /** play — что включили: клиент рисует карточку с обложкой; старые клиенты покажут text */
+  say(text, from, play) {
+    const msg = { id: uid(10), ts: now(), text, ...(from ? { uid: from.id, name: from.name, color: from.color } : { sys: true }), ...(play && { play }) };
     this.chat.push(msg);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', msg });
@@ -370,7 +371,7 @@ const handlers = {
     const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, start: parseStart(d.url) };
     if (d.mode === 'now' || !room.player.videoId) {
       room.playItem(item);
-      room.say(`${m.name} включает «${item.title}»`);
+      room.say(`${m.name} включает «${item.title}»`, null, { vid: item.videoId, title: item.title, by: m.name });
     } else {
       if (d.mode === 'next') room.queue.unshift(item);
       else room.queue.push(item);
@@ -413,7 +414,7 @@ const handlers = {
     if (i < 0) return;
     const [it] = room.queue.splice(i, 1);
     room.playItem(it);
-    room.say(`${m.name} включает «${it.title}»`);
+    room.say(`${m.name} включает «${it.title}»`, null, { vid: it.videoId, title: it.title, by: m.name });
     room.sync();
   },
   skip(room, m) {
@@ -468,6 +469,12 @@ const handlers = {
     if (now() - (m.lastChat ?? 0) < 350) return; // антифлуд
     m.lastChat = now();
     room.say(text, m);
+  },
+  // погладили котика под видео: мурлычет у всех, рядом — кто гладит. Клиент шлёт не чаще раза в секунду
+  pet(room, m) {
+    if (now() - (m.lastPet ?? 0) < 800) return;
+    m.lastPet = now();
+    room.broadcast({ t: 'pet', name: m.name, color: m.color });
   },
   name(room, m, d) {
     const name = clip(d.name, 24);

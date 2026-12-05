@@ -1,23 +1,26 @@
 import { useEffect, useState } from 'react';
-import type { PlayerState, QueueItem } from '../lib/room.ts';
-import { findYoutube, thumb } from '../lib/util.ts';
+import { expectedPos, type PlayerState, type QueueItem, type User } from '../lib/room.ts';
+import { findYoutube, fmtTime, thumb } from '../lib/util.ts';
+import { TV } from './Player.tsx';
 import { Icon } from './Icon.tsx';
 
 interface AddProps {
   canControl: boolean;
+  playing: boolean; // что-то включено — есть что пропускать
+  skip: { votes: number; need: number };
   send: (m: Record<string, unknown>) => void;
 }
 
-/** Поле для ссылки над плеером: в конец очереди, следующим или сразу. */
-export function QueueAdd({ canControl, send }: AddProps) {
+/** Поле для ссылки над плеером: в очередь (ничего не играет — сразу включится) и «Скип» текущего видео. */
+export function QueueAdd({ canControl, playing, skip, send }: AddProps) {
   const [url, setUrl] = useState('');
   const [bad, setBad] = useState(false); // ссылка не похожа на YouTube — поле не очищаем
 
-  const add = (mode: 'end' | 'next' | 'now') => {
+  const add = () => {
     const v = url.trim();
     if (!v) return;
     if (!/^[\w-]{11}$/.test(v) && !findYoutube(v)) return setBad(true);
-    send({ t: 'add', url: v, mode });
+    send({ t: 'add', url: v, mode: 'end' });
     setUrl('');
   };
 
@@ -26,7 +29,7 @@ export function QueueAdd({ canControl, send }: AddProps) {
       className="q-add"
       onSubmit={(e) => {
         e.preventDefault();
-        add('end');
+        add();
       }}
     >
       <label className={bad ? 'q-field px px-well is-bad' : 'q-field px px-well'}>
@@ -46,11 +49,14 @@ export function QueueAdd({ canControl, send }: AddProps) {
         <button type="submit" className="btn btn-primary btn-sm" disabled={!canControl || !url.trim()}>
           <Icon name="plus" /> В очередь
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!canControl || !url.trim()} onClick={() => add('next')} title="Поставить следующим">
-          Следующим
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!canControl || !url.trim()} onClick={() => add('now')} title="Включить прямо сейчас">
-          Сейчас
+        {/* у ведущего и модераторов — сразу следующее видео, у остальных — голос за пропуск */}
+        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Голосовать за пропуск'}>
+          <Icon name="skip" /> Скип
+          {!canControl && skip.votes > 0 && (
+            <small>
+              {skip.votes}/{skip.need}
+            </small>
+          )}
         </button>
       </div>
     </form>
@@ -60,12 +66,42 @@ export function QueueAdd({ canControl, send }: AddProps) {
 interface Props {
   queue: QueueItem[];
   player: PlayerState;
+  users: User[];
+  me: string; // мой ник — свои видео подписаны «ты»
+  dur: number; // длина текущего видео из плеера, 0 — пока неизвестна
+  serverNow: () => number;
   canControl: boolean;
   send: (m: Record<string, unknown>) => void;
 }
 
+/** Что играет сейчас: обложка, время и полоска; пока видео идёт, обновляется раз в секунду. */
+function NowCard({ player, dur, serverNow }: Pick<Props, 'player' | 'dur' | 'serverNow'>) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!player.playing) return;
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [player.playing]);
+  const pos = Math.min(expectedPos(player, serverNow()), dur || Infinity);
+  return (
+    <div className="q-now px px-raised">
+      <img src={thumb(player.videoId!)} alt="" width={96} height={54} />
+      <div className="q-now-meta">
+        <small>
+          {player.playing ? 'сейчас' : 'пауза'} · {fmtTime(pos)}
+          {dur > 0 && ' / ' + fmtTime(dur)}
+        </small>
+        <b title={player.title}>{player.title}</b>
+        <i className="q-now-bar">
+          <i style={{ width: dur ? `${(pos / dur) * 100}%` : 0 }} />
+        </i>
+      </div>
+    </div>
+  );
+}
+
 /** Очередь с перетаскиванием (вкладка рядом с чатом). */
-export function Queue({ queue, player, canControl, send }: Props) {
+export function Queue({ queue, player, users, me, dur, serverNow, canControl, send }: Props) {
   const [drag, setDrag] = useState<string | null>(null);
   const [over, setOver] = useState<number | null>(null);
   // «Очистить» спрашивает подтверждение вторым нажатием; через 3 с вопрос сам исчезает
@@ -78,32 +114,16 @@ export function Queue({ queue, player, canControl, send }: Props) {
 
   return (
     <div className="q">
-      {canControl && queue.length > 0 && (
-        <div className="q-head">
-          {queue.length > 1 && (
-            <button className="q-tool" onClick={() => send({ t: 'shuffle' })} title="Перемешать">
-              <Icon name="shuffle" /> Перемешать
-            </button>
-          )}
-          <button
-            className={sure ? 'q-tool is-sure' : 'q-tool'}
-            onClick={() => {
-              if (!sure) return setSure(true);
-              send({ t: 'clear' });
-              setSure(false);
-            }}
-            title="Очистить очередь"
-          >
-            <Icon name="x" /> {sure ? 'Точно очистить?' : 'Очистить'}
-          </button>
-        </div>
-      )}
+      {player.videoId && <NowCard player={player} dur={dur} serverNow={serverNow} />}
 
       {queue.length === 0 ? (
-        <p className="q-none">
-          Очередь пуста. {player.videoId ? 'Когда видео закончится, плеер остановится.' : 'Вставь ссылку сверху — видео сразу включится.'}
-        </p>
+        <div className="feed-empty">
+          <pre aria-hidden="true">{TV}</pre>
+          <p>Очередь пуста. {player.videoId ? 'Когда видео закончится, плеер остановится.' : 'Вставь ссылку сверху — видео сразу включится.'}</p>
+        </div>
       ) : (
+        <>
+        <span className="q-label">далее</span>
         <ol className="q-list" onDragLeave={() => setOver(null)}>
           {queue.map((it, i) => (
             <li
@@ -130,26 +150,24 @@ export function Queue({ queue, player, canControl, send }: Props) {
                 setOver(null);
               }}
             >
-              <span className="q-n">{i === 0 ? <Icon name="play" size={10} /> : String(i + 1).padStart(2, '0')}</span>
+              <span className="q-n">{String(i + 1).padStart(2, '0')}</span>
               {canControl ? (
                 <button className="q-thumb" onClick={() => send({ t: 'playItem', id: it.id })} title="Включить сейчас" aria-label={'Включить сейчас: ' + it.title}>
-                  <img src={thumb(it.videoId)} alt="" loading="lazy" width={88} height={50} draggable={false} />
-                  <Icon name="play" size={16} />
-                  {i === 0 && <span className="q-next">далее</span>}
+                  <img src={thumb(it.videoId)} alt="" loading="lazy" width={64} height={36} draggable={false} />
+                  <Icon name="play" size={14} />
                 </button>
               ) : (
                 <span className="q-thumb">
-                  <img src={thumb(it.videoId)} alt="" loading="lazy" width={88} height={50} draggable={false} />
-                  {i === 0 && <span className="q-next">далее</span>}
+                  <img src={thumb(it.videoId)} alt="" loading="lazy" width={64} height={36} draggable={false} />
                 </span>
               )}
               <div className="q-meta">
-                <span className="q-title" title={it.title}>
+                <span className="q-title" title={it.author ? `${it.title} — ${it.author}` : it.title}>
                   {it.title}
                 </span>
                 <small>
-                  {it.author && <>{it.author} · </>}
-                  {it.by}
+                  <i className="q-by" style={{ background: users.find((u) => u.name === it.by)?.color }} aria-hidden="true" />
+                  {it.by === me ? 'ты' : it.by}
                 </small>
               </div>
               {canControl && (
@@ -165,6 +183,30 @@ export function Queue({ queue, player, canControl, send }: Props) {
             </li>
           ))}
         </ol>
+        <div className="q-foot">
+          <span>
+            {queue.length} видео
+          </span>
+          {canControl && queue.length > 1 && (
+            <button className="q-tool" onClick={() => send({ t: 'shuffle' })} title="Перемешать">
+              <Icon name="shuffle" size={13} /> перемешать
+            </button>
+          )}
+          {canControl && (
+            <button
+              className={sure ? 'q-tool is-sure' : 'q-tool'}
+              onClick={() => {
+                if (!sure) return setSure(true);
+                send({ t: 'clear' });
+                setSure(false);
+              }}
+              title="Очистить очередь"
+            >
+              <Icon name="x" size={13} /> {sure ? 'точно очистить?' : 'очистить'}
+            </button>
+          )}
+        </div>
+        </>
       )}
     </div>
   );

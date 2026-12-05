@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRoom } from '../lib/room.ts';
-import { findYoutube, randomName, store } from '../lib/util.ts';
+import { findYoutube, randomName, store, thumb, useInvite } from '../lib/util.ts';
 import { link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
@@ -50,13 +50,14 @@ function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n:
 export function Room({ id }: { id: string }) {
   const [name, setName] = useState<string | null>(() => store.get('name'));
   const [renaming, setRenaming] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const { status, room, chat, you, send, serverNow, toast, notify } = useRoom(id, name);
+  const [copied, copy] = useInvite(id);
+  const { status, room, chat, you, send, serverNow, toast, notify, pet } = useRoom(id, name);
   const info = useVideoInfo(room?.player.videoId ?? null);
   const [toastOn, setToastOn] = useState(false);
   // чат и очередь — вкладки одной панели; пока открыта очередь, считаем непрочитанные сообщения
   const [tab, setTab] = useState<'chat' | 'queue'>('chat');
   const [seen, setSeen] = useState(0);
+  const [dur, setDur] = useState(0); // длина видео — её знает только плеер, нужна карточке «сейчас» в очереди
   const said = chat.filter((m) => !m.sys).length;
   useEffect(() => {
     if (tab === 'chat') setSeen(said);
@@ -109,30 +110,6 @@ export function Room({ id }: { id: string }) {
     setRenaming(false);
   };
 
-  const copy = async () => {
-    const link = location.origin + '/r/' + id;
-    let ok = false;
-    try {
-      await navigator.clipboard.writeText(link);
-      ok = true;
-    } catch {
-      // Clipboard API недоступен (нет https, фокуса или разрешения) — старый способ через скрытое поле
-      const ta = document.createElement('textarea');
-      ta.value = link;
-      ta.setAttribute('readonly', '');
-      ta.style.cssText = 'position:fixed;opacity:0;pointer-events:none';
-      document.body.append(ta);
-      ta.select();
-      try {
-        ok = document.execCommand('copy');
-      } catch {}
-      ta.remove();
-    }
-    if (!ok) return void prompt('Скопируй ссылку:', link);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1600);
-  };
-
   if (!name) return <NameModal initial={randomName()} onDone={saveName} />;
 
   if (status === 'disbanded')
@@ -175,9 +152,9 @@ export function Room({ id }: { id: string }) {
       <div className="room-grid">
         <div className="room-main">
           <div className="room-play">
-            <QueueAdd canControl={canControl} send={send} />
+            <QueueAdd canControl={canControl} playing={!!room.player.videoId} skip={room.skip} send={send} />
             <div className="room-stage">
-              <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} skip={room.skip} notify={notify} info={info} sponsor={room.settings.sponsor} />
+              <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} skip={room.skip} notify={notify} info={info} sponsor={room.settings.sponsor} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
             <div className="now-row">
@@ -196,14 +173,20 @@ export function Room({ id }: { id: string }) {
                   <span className="label">Ничего не играет</span>
                 )}
               </div>
-              <RoomCat playing={!!room.player.videoId && room.player.playing} users={room.users} />
+              <RoomCat
+                playing={!!room.player.videoId && room.player.playing}
+                users={room.users}
+                pet={pet}
+                onPet={() => send({ t: 'pet' })}
+                msg={chat.filter((m) => !m.sys).pop()?.id}
+              />
             </div>
           </div>
         </div>
         <aside className="room-side">
           <Users room={room} you={you} myRole={myRole} send={send} onRename={() => setRenaming(true)} onInvite={copy} copied={copied} />
           <section className="feed px">
-            <div className="feed-tabs" role="tablist">
+            <div className="feed-tabs px px-well" role="tablist">
               <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'feed-tab is-on' : 'feed-tab'} onClick={() => setTab('chat')}>
                 <Icon name="chat" size={14} /> Чат
                 {unread > 0 && <b className="feed-badge">{unread > 99 ? '99+' : unread}</b>}
@@ -215,15 +198,18 @@ export function Room({ id }: { id: string }) {
             </div>
             {/* обе вкладки держим смонтированными: не теряются прокрутка и недописанное сообщение */}
             <div className="feed-body" hidden={tab !== 'chat'}>
-              <Chat chat={chat} you={you} canControl={canControl} send={send} />
+              <Chat chat={chat} you={you} canControl={canControl} on={tab === 'chat'} send={send} />
             </div>
             <div className="feed-body" hidden={tab !== 'queue'}>
-              <Queue queue={room.queue} player={room.player} canControl={canControl} send={send} />
+              <Queue queue={room.queue} player={room.player} users={room.users} me={name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
             </div>
           </section>
         </aside>
       </div>
 
+      {/* подсветка — в портал: у .page есть transform, и position: fixed считался бы от страницы, а не от окна */}
+      {room.player.videoId &&
+        createPortal(<div className="room-glow" style={{ backgroundImage: `url(${thumb(room.player.videoId)})` }} aria-hidden="true" />, document.body)}
       {renaming && <NameModal initial={name} onDone={saveName} onCancel={() => setRenaming(false)} />}
       {createPortal(
         <div className={toastOn ? 'toast px px-raised is-on' : 'toast px px-raised'} role="status" aria-live="polite">

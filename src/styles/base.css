@@ -17,7 +17,7 @@
 }
 
 :root {
-  --hdr: 64px;
+  --hdr: 48px;
   --nav: 56px;
   --r: 0px;
   --font: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -254,76 +254,183 @@ a {
   gap: 12px;
   padding: 0 32px;
 }
+/* логотип-приглашение терминала (AsciiLogo.tsx): котик, «divan.watch:~/r/код$» и курсор */
 .logo {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 9px;
+  gap: 12px;
+  min-width: 0;
   color: var(--ink);
   text-decoration: none;
 }
-/* ASCII-логотип (AsciiLogo.tsx): котик и слово из символов; цвета клеток — классами */
-.alogo {
+/* котик и буквы перерисовываются, пока по ним щёлкают: если узел под курсором заменился
+   между нажатием и отпусканием, браузер не засчитывает клик. Поэтому клики ловит сама ссылка */
+.logo > * {
+  pointer-events: none;
+}
+.logo-cat {
+  position: relative;
   flex: none;
+}
+.alogo {
   margin: 0;
-  color: var(--ink);
+  color: var(--a);
   font: 700 8px/8px var(--mono);
   letter-spacing: 0;
   white-space: pre;
   user-select: none;
 }
-.alogo .k,
-.alogo .n,
-.alogo .c {
+.alogo i {
+  color: #fff;
+  font-style: normal;
+}
+.logo-word {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  font: 700 17px/1.3 var(--mono);
+  white-space: pre;
+}
+.logo-word > span {
+  display: inline-block;
+}
+.logo-word .z {
   color: var(--a);
 }
-.alogo .f {
-  color: #fff;
+.logo-path {
+  color: var(--line3);
+  font-weight: 400;
 }
-.alogo .g {
-  color: var(--ink);
-}
-.alogo .r {
-  color: var(--muted);
-  transition: color 0.2s steps(2);
-}
-.alogo .l {
-  color: #fff;
-  text-shadow: 0 0 4px var(--a);
-}
-.logo:hover .alogo,
-.logo:focus-visible .alogo {
-  animation: new-gl 0.4s steps(1) infinite;
-}
-.logo:hover .alogo .r {
+/* под курсором после «$» печатается « cd ~» */
+.logo-cmd {
+  max-width: 0;
+  overflow: hidden;
   color: var(--a-ink);
+  font-weight: 400;
+  transition: max-width 0.4s steps(5);
 }
-.logo-txt {
-  display: none;
-  font: 400 16px/1 var(--dot);
-  letter-spacing: -0.5px;
+.logo:hover .logo-cmd,
+.logo:focus-visible .logo-cmd {
+  max-width: 5ch;
 }
-.logo-txt span {
-  color: var(--muted);
+.logo-word .caret {
+  align-self: center;
+  height: 15px;
+  color: var(--a);
 }
-@media (max-width: 940px) {
-  .logo-txt {
-    display: inline;
+/* волна: котик подпрыгивает, за ним по очереди буквы; пока курсор на логотипе — раз в 1,4 с */
+.logo:hover .logo-cat,
+.logo:hover .logo-word > [style],
+.logo:focus-visible .logo-cat,
+.logo:focus-visible .logo-word > [style] {
+  animation: hop 1.4s steps(1, end) calc(var(--i) * 45ms) infinite;
+}
+@keyframes hop {
+  10% {
+    transform: translateY(-3px);
+  }
+  20% {
+    transform: none;
   }
 }
-@keyframes new-gl {
+@media (max-width: 600px) {
+  .logo-word .logo-path,
+  .logo-word .logo-cmd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .logo-cmd {
+    transition: none;
+  }
+  .logo:hover .logo-cat,
+  .logo:hover .logo-word > [style],
+  .logo:focus-visible .logo-cat,
+  .logo:focus-visible .logo-word > [style] {
+    animation: none;
+  }
+}
+
+/* ───────── Новый год (WINTER в util.ts) ───────── */
+/* гирлянда под шапкой: пиксельный провод провисает между лампочками, огни бегут в три такта */
+.garland {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  display: flex;
+  height: 14px;
+  overflow: hidden;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='6' fill='%235b5a66'%3E%3Cpath d='M0 0h4v1H0zM4 1h4v1H4zM8 2h4v1H8zM12 3h8v1h-8zM20 2h4v1h-4zM24 1h4v1h-4zM28 0h4v1h-4z'/%3E%3C/svg%3E")
+    repeat-x;
+}
+/* лампочка висит в ложбинке провода: шаг 32px, как у узора провода */
+.garland i {
+  flex: none;
+  width: 4px;
+  height: 6px;
+  margin: 4px 14px 0;
+  border-top: 2px solid var(--line3);
+  background: var(--c);
+  opacity: 0.3;
+  animation: bulb 1.8s steps(1) infinite;
+}
+.garland i:nth-child(6n + 1) {
+  --c: #e0b64a;
+}
+.garland i:nth-child(6n + 2) {
+  --c: #b8a7f0;
+}
+.garland i:nth-child(6n + 3) {
+  --c: #6fd8f2;
+}
+.garland i:nth-child(6n + 4) {
+  --c: #f27aa6;
+}
+.garland i:nth-child(6n + 5) {
+  --c: #9fe870;
+}
+.garland i:nth-child(6n) {
+  --c: #f2994a;
+}
+.garland i:nth-child(3n + 2) {
+  animation-delay: -1.2s;
+}
+.garland i:nth-child(3n) {
+  animation-delay: -0.6s;
+}
+@keyframes bulb {
   0% {
-    text-shadow: -2px 0 var(--b), 2px 0 #6fd8f2;
+    opacity: 1;
+    box-shadow: 0 2px 8px 1px var(--c);
   }
-  33% {
-    text-shadow: 2px 0 var(--b), -1px 0 #6fd8f2;
-  }
-  66% {
-    text-shadow: none;
+  33.333% {
+    opacity: 0.3;
+    box-shadow: none;
   }
 }
-.hdr-home {
-  margin-left: auto;
+/* шапка на котике (CatHat в AsciiLogo.tsx): строкой выше ушей; у котиков высота строки равна размеру шрифта */
+.cat-hat {
+  position: absolute;
+  top: -1em;
+  left: 0;
+  white-space: pre;
+  pointer-events: none;
+}
+.cat-hat b {
+  color: #f24d5c;
+}
+.cat-hat i {
+  color: #fff;
+  font-style: normal;
+}
+@media (prefers-reduced-motion: reduce) {
+  .garland i {
+    opacity: 0.85;
+    animation: none;
+  }
 }
 @media (max-width: 720px) {
   .hdr-in {

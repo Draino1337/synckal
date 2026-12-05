@@ -1,4 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { WINTER } from '../lib/util.ts';
+
+interface Flake {
+  x: number; // куда падает без покачивания
+  px: number; // где нарисована в этом кадре
+  y: number;
+  s: number;
+  a: number; // яркость
+  vy: number; // пикс/с
+  sway: number; // размах покачивания, пикс
+  phase: number;
+  lav: boolean;
+}
 
 interface Star {
   x: number;
@@ -22,9 +35,11 @@ interface Meteor {
 
 const WHITE = '#d7d4df';
 const LAV = '#b8a7f0';
+const SNOW = '#eeecf8';
 
 /** Фон всего сайта: квадратные «звёзды» мерцают и с разной скоростью уплывают при прокрутке (параллакс),
     изредка падает фиолетовая пиксельная звезда. При «уменьшить движение» — неподвижное небо.
+    Под Новый год вместо звёзд идёт пиксельный снег.
 
     Чтобы не отнимать кадры у страницы: холст в css-пикселях (на ретине браузер просто увеличивает его,
     звёзды-квадраты от этого не портятся), яркость — через globalAlpha без сборки строк цвета,
@@ -36,6 +51,7 @@ export function Starfield() {
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d')!;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let flakes: Flake[] = [];
     let stars: Star[] = [];
     let meteors: Meteor[] = [];
     let nextMeteor = 2000 + Math.random() * 3000;
@@ -66,7 +82,43 @@ export function Starfield() {
           lav: r > 0.85,
         };
       });
+      if (WINTER) flakes = Array.from({ length: Math.round((w * h) / 5200) }, () => newFlake(false));
       lastScroll = -1;
+    };
+
+    // ближние снежинки крупнее, ярче и падают быстрее
+    const newFlake = (fromTop: boolean): Flake => {
+      const near = Math.random() > 0.85;
+      const x = Math.random() * w;
+      return {
+        x,
+        px: x,
+        y: fromTop ? -4 - Math.random() * 40 : Math.random() * h,
+        s: near ? 2 : 1,
+        a: near ? 0.75 + Math.random() * 0.25 : 0.3 + Math.random() * 0.4,
+        vy: near ? 34 + Math.random() * 20 : 12 + Math.random() * 16,
+        sway: 3 + Math.random() * 9,
+        phase: Math.random() * Math.PI * 2,
+        lav: Math.random() > 0.8,
+      };
+    };
+
+    const drawSnow = (dt: number, t: number) => {
+      ctx.clearRect(0, 0, w, h);
+      const sec = t / 1000;
+      for (const f of flakes) {
+        f.y += (f.vy * dt) / 1000;
+        f.px = Math.round(f.x + Math.sin(sec * 0.9 + f.phase) * f.sway);
+        if (f.y > h) Object.assign(f, newFlake(true));
+      }
+      for (const lav of [false, true]) {
+        ctx.fillStyle = lav ? LAV : SNOW;
+        for (const f of flakes) {
+          if (f.lav !== lav) continue;
+          ctx.globalAlpha = f.a;
+          ctx.fillRect(f.px, Math.round(f.y), f.s, f.s);
+        }
+      }
     };
 
     const drawStars = (t: number, scroll: number) => {
@@ -135,6 +187,12 @@ export function Starfield() {
       raf = requestAnimationFrame(loop);
       acc += last ? Math.min(t - last, 64) : 16;
       last = t;
+      if (WINTER) {
+        if (acc < 33) return; // снегу хватает 30 кадров в секунду
+        drawSnow(acc, t);
+        acc = 0;
+        return;
+      }
       const scroll = window.scrollY;
       if (!meteors.length && scroll === lastScroll && acc < 50 && nextMeteor > acc) return;
       lastScroll = scroll;
@@ -143,13 +201,15 @@ export function Starfield() {
       acc = 0;
     };
 
+    // неподвижное небо
+    const drawStill = () => (WINTER ? drawSnow(0, 0) : drawStars(0, 0));
     build();
-    if (still) drawStars(0, 0);
-    else raf = requestAnimationFrame(loop);
+    if (!still) raf = requestAnimationFrame(loop);
+    else drawStill();
 
     const onResize = () => {
       build();
-      if (still) drawStars(0, 0);
+      if (still) drawStill();
     };
     window.addEventListener('resize', onResize);
     return () => {
