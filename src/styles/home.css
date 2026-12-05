@@ -2,7 +2,7 @@
    чуть выше середины, чтобы ничего не листать ───────── */
 /* главная шире остальных страниц: справа от заголовка стоит сцена с телевизором */
 .wrap.home {
-  max-width: 1240px;
+  max-width: 1380px;
 }
 .home {
   display: flex;
@@ -246,11 +246,17 @@
 .den {
   width: 520px;
   min-width: 0;
-  max-height: clamp(180px, calc(100svh - 480px), 360px);
+  max-height: clamp(180px, calc(100svh - 480px), 420px);
+}
+/* на широком экране сцена крупнее: заголовок слева всё равно влезает в одну строку */
+@media (min-width: 1360px) {
+  .den {
+    width: 680px;
+  }
 }
 @media (max-height: 760px) {
   .den {
-    max-height: clamp(180px, calc(100svh - 432px), 360px);
+    max-height: clamp(180px, calc(100svh - 432px), 420px);
   }
 }
 .den-in {

@@ -24,19 +24,36 @@ export interface Channel {
 
 // координаты сцены — в «u», одинаковых по обеим осям: сцена 104 × 64 u. Клетка сетки — SC u в ширину
 // и вдвое больше в высоту; от размера клетки зависит, насколько крупные символы
-const COLS = 86;
-const ROWS = 27;
+const COLS = 110;
 const SC = 104 / COLS;
+const ROWS = Math.ceil(64 / (2 * SC));
 const N = COLS * ROWS;
+const FLOOR = 51; // где стена встречается с полом
+
+type P2 = [number, number];
+// предметы заданы в своих координатах (пол там на 58), а в сцену группа попадает в масштабе k:
+// точка a своих координат встаёт в точку w сцены. Диван с котом — крупным планом у зрителя,
+// телевизор — у стены, поэтому его ножки выше на картинке, а подлокотник дивана его чуть заслоняет
+interface Grp {
+  a: P2;
+  w: P2;
+  k: number;
+}
+const TVG: Grp = { a: [2, 58], w: [1, FLOOR], k: 0.8 };
+const SOG: Grp = { a: [101, 58], w: [101, 58], k: 1.3 };
+const toW = (g: Grp, x: number, y: number): P2 => [g.w[0] + (x - g.a[0]) * g.k, g.w[1] + (y - g.a[1]) * g.k];
+const toL = (g: Grp, x: number, y: number): P2 => [g.a[0] + (x - g.w[0]) / g.k, g.a[1] + (y - g.w[1]) / g.k];
 
 // экран — ровно по клеткам, чтобы символы вокруг не залезали на картинку
-const SX0 = Math.round(6 / SC), SX1 = Math.round(32 / SC), SY0 = Math.round(9 / SC), SY1 = Math.round(19 / SC);
+const [sx0w, sy0w] = toW(TVG, 6, 17), [sx1w, sy1w] = toW(TVG, 31.5, 38.5);
+const SX0 = Math.round(sx0w / SC), SX1 = Math.round(sx1w / SC), SY0 = Math.round(sy0w / (2 * SC)), SY1 = Math.round(sy1w / (2 * SC));
 const SU = { x0: SX0 * SC, x1: SX1 * SC, y0: SY0 * 2 * SC, y1: SY1 * 2 * SC };
 const LX = (SU.x0 + SU.x1) / 2; // свет — из середины экрана, чуть перед ним
 const LY = (SU.y0 + SU.y1) / 2;
 const LZ = 9;
-const KNOB = { x: 37.8, y: 21.8, r: 2.6 };
-const FLOOR = 58;
+const KNOB0 = { x: 37.8, y: 19, r: 2.6 }; // в координатах телевизора; повыше, чтобы не пряталась за подлокотник
+const [kx, ky] = toW(TVG, KNOB0.x, KNOB0.y);
+const KNOB = { x: kx, y: ky, r: KNOB0.r * TVG.k };
 const SWITCH = 9; // с на канал
 const STATIC = 0.45; // с помех при переключении
 
@@ -53,20 +70,22 @@ const rand = (a: number, b: number) => a + Math.random() * (b - a);
 const box = (x: number, y: number, cx: number, cy: number, hx: number, hy: number, r: number) => {
   const qx = Math.abs(x - cx) - hx + r;
   const qy = Math.abs(y - cy) - hy + r;
-  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+  const mx = Math.max(qx, 0), my = Math.max(qy, 0);
+  return Math.sqrt(mx * mx + my * my) + Math.min(Math.max(qx, qy), 0) - r;
 };
 const ell = (x: number, y: number, cx: number, cy: number, rx: number, ry: number) => {
   const px = (x - cx) / rx, py = (y - cy) / ry;
-  const k0 = Math.hypot(px, py);
-  const k1 = Math.hypot(px / rx, py / ry);
+  // sqrt вместо hypot: кот считается попиксельно, hypot в разы медленнее
+  const k0 = Math.sqrt(px * px + py * py);
+  const k1 = Math.sqrt((px * px) / (rx * rx) + (py * py) / (ry * ry));
   return k1 < 1e-6 ? -Math.min(rx, ry) : (k0 * (k0 - 1)) / k1;
 };
 const cap = (x: number, y: number, ax: number, ay: number, bx: number, by: number, ra: number, rb = ra) => {
   const pax = x - ax, pay = y - ay, bax = bx - ax, bay = by - ay;
   const h = clamp((pax * bax + pay * bay) / (bax * bax + bay * bay), 0, 1);
-  return Math.hypot(pax - bax * h, pay - bay * h) - (ra + (rb - ra) * h);
+  const qx = pax - bax * h, qy = pay - bay * h;
+  return Math.sqrt(qx * qx + qy * qy) - (ra + (rb - ra) * h);
 };
-type P2 = [number, number];
 const tri = (x: number, y: number, [ax, ay]: P2, [bx, by]: P2, [cx, cy]: P2) => {
   const e0x = bx - ax, e0y = by - ay, e1x = cx - bx, e1y = cy - by, e2x = ax - cx, e2y = ay - cy;
   const v0x = x - ax, v0y = y - ay, v1x = x - bx, v1y = y - by, v2x = x - cx, v2y = y - cy;
@@ -86,7 +105,7 @@ const smin = (a: number, b: number, k: number) => {
 };
 
 /* ───── материалы: цвет и насколько их освещает экран (корпус самого телевизора — почти нет) ───── */
-const M = { Wall: 0, Floor: 1, Wood: 2, Panel: 3, Chrome: 4, Grille: 5, Screen: 6, Frame: 7, Cushion: 8, Base: 9, Leg: 10, Fur: 11, Cream: 12, Pink: 13, Rod: 14 } as const;
+const M = { Wall: 0, Floor: 1, Wood: 2, Panel: 3, Chrome: 4, Grille: 5, Screen: 6, Frame: 7, Cushion: 8, Base: 9, Leg: 10, Fur: 11, Cream: 12, Pink: 13, Rod: 14, Pillow: 15 } as const;
 type M = (typeof M)[keyof typeof M];
 const MATS: { c: RGB; tv: number }[] = [];
 MATS[M.Wall] = { c: [0.42, 0.38, 0.58], tv: 0.3 };
@@ -104,6 +123,7 @@ MATS[M.Fur] = { c: [1, 0.6, 0.27], tv: 1 };
 MATS[M.Cream] = { c: [0.92, 0.82, 0.7], tv: 1 };
 MATS[M.Pink] = { c: [1, 0.56, 0.64], tv: 1 };
 MATS[M.Rod] = { c: [0.8, 0.8, 0.88], tv: 0.45 };
+MATS[M.Pillow] = { c: [0.9, 0.52, 0.72], tv: 1 };
 
 interface Obj {
   d: (x: number, y: number) => number;
@@ -118,10 +138,34 @@ interface Obj {
 const grain = (x: number, y: number) => 0.84 + 0.16 * Math.sin(y * 2.3 + 1.6 * Math.sin(x * 0.31));
 const weave = (x: number, y: number) => ((Math.floor(x) + Math.floor(y / 2)) & 1 ? 1 : 0.9);
 const slats = (_x: number, y: number) => (Math.floor(y) % 2 ? 1 : 0.35);
+// бархат: ворс переливается полосами, поверх — клетка ткани
+const velvet = (x: number, y: number) => (0.88 + 0.12 * Math.sin(x * 1.7 + 2 * Math.sin(y * 0.5))) * weave(x, y);
+// спинка на пуговицах: ромбы стёжки, у пуговицы — ямка
+const tufted = (x: number, y: number) => {
+  const v = (y - 27) / 4, row = Math.round(v), off = row & 1 ? 0.5 : 0;
+  const u = (x - 57) / 4.4 - off;
+  const r = Math.hypot((u - Math.round(u)) * 4.4, (v - row) * 4);
+  return (r < 0.6 ? 0.4 : r < 1.7 ? 0.72 + 0.16 * r : 1) * velvet(x, y);
+};
+// сиденье: светлый кант по переднему верхнему краю
+const piped = (x: number, y: number) => (y < 41.5 ? 1.25 : 1) * velvet(x, y);
+// юбка дивана в складку
+const pleats = (x: number) => (Math.floor(x * 0.8) & 1 ? 1 : 0.78);
+// подушка за спиной кота: он на неё откинулся, сверху она выглядывает над спиной; чуть наклонена
+const PIL: P2 = [79, 27.8];
+const pillow = (x: number, y: number) => {
+  const c = Math.cos(0.1), s_ = Math.sin(0.1), dx = x - PIL[0], dy = y - PIL[1];
+  return box(PIL[0] + dx * c + dy * s_, PIL[1] - dx * s_ + dy * c, PIL[0], PIL[1], 8.5, 5.6, 3.2);
+};
+
+// группа предметов в своих координатах → в сцену
+const grp = (g: Grp) => (o: Obj): Obj => {
+  const L = (f: (x: number, y: number) => number) => (x: number, y: number) => f(...toL(g, x, y));
+  return { ...o, d: (x, y) => L(o.d)(x, y) * g.k, bevel: o.bevel * g.k, tex: o.tex && L(o.tex) };
+};
 
 // предметы — от дальних к ближним; номер в массиве — порядок наложения
-const SCENE: Obj[] = [
-  { d: (_x, y) => FLOOR - y, m: M.Floor, bevel: 0, z: 4 },
+const TV: Obj[] = [
   {
     d: (x, y) => Math.min(cap(x, y, 21.6, 12.6, 10.6, 2.8, 0.2), cap(x, y, 24.4, 12.6, 36.8, 2.2, 0.2), ell(x, y, 10.6, 2.8, 0.8, 0.8), ell(x, y, 36.8, 2.2, 0.8, 0.8)),
     m: M.Rod,
@@ -135,24 +179,36 @@ const SCENE: Obj[] = [
   { d: (x, y) => Math.min(cap(x, y, 9, 41, 6.6, 57.7, 0.8), cap(x, y, 37, 41, 39.4, 57.7, 0.8)), m: M.Leg, bevel: 0.6, z: -1 },
   { d: (x, y) => box(x, y, 23, 28, 20, 14, 2.4), m: M.Wood, bevel: 1.8, z: 0, tex: grain },
   { d: (x, y) => box(x, y, 37.8, 28, 3.9, 11.6, 1), m: M.Panel, bevel: 0.8, z: 0.5 },
-  { d: (x, y) => ell(x, y, KNOB.x, KNOB.y, KNOB.r, KNOB.r), m: M.Chrome, bevel: 2.4, z: 1, round: true },
+  { d: (x, y) => ell(x, y, KNOB0.x, KNOB0.y, KNOB0.r, KNOB0.r), m: M.Chrome, bevel: 2.4, z: 1, round: true },
   { d: (x, y) => ell(x, y, 37.8, 28.4, 2.1, 2.1), m: M.Chrome, bevel: 2, z: 1, round: true },
   { d: (x, y) => box(x, y, 37.8, 35.5, 2.9, 2.7, 0.4), m: M.Grille, bevel: 0, z: 0.6, tex: slats },
+];
+const SOFA: Obj[] = [
+  { d: (x, y) => box(x, y, 74.5, 34, 24, 13, 6), m: M.Frame, bevel: 5, z: -4, tex: velvet },
+  { d: (x, y) => box(x, y, 64.4, 33.6, 9.7, 9.2, 4.4), m: M.Cushion, bevel: 4.5, z: -2, round: true, tex: tufted },
+  { d: (x, y) => box(x, y, 84.6, 33.6, 9.7, 9.2, 4.4), m: M.Cushion, bevel: 4.5, z: -2, round: true, tex: tufted },
+  // светлый кант по краю подушки
+  { d: pillow, m: M.Pillow, bevel: 4, z: -1, round: true, tex: (x, y) => (pillow(x, y) > -0.7 ? 1.25 : 1) * velvet(x, y) },
+  { d: (x, y) => box(x, y, 65, 45.2, 10.2, 4.6, 2.6), m: M.Cushion, bevel: 3, z: 0, round: true, tex: piped },
+  { d: (x, y) => box(x, y, 85, 45.2, 10.2, 4.6, 2.6), m: M.Cushion, bevel: 3, z: 0, round: true, tex: piped },
+  { d: (x, y) => box(x, y, 74.5, 51.6, 27, 2.8, 1.2), m: M.Base, bevel: 1.2, z: 0.5, tex: pleats },
+  // точёные деревянные ножки: к полу тоньше
+  { d: (x, y) => Math.min(cap(x, y, 51.4, 54.6, 52, 57.8, 1.3, 0.6), cap(x, y, 97.6, 54.6, 97, 57.8, 1.3, 0.6)), m: M.Leg, bevel: 0.8, z: 0 },
+  // подлокотники с валиком сверху
+  { d: (x, y) => box(x, y, 51, 43.4, 5, 10.8, 4), m: M.Cushion, bevel: 4.5, z: 1, round: true, tex: velvet },
+  { d: (x, y) => box(x, y, 98, 43.4, 5, 10.8, 4), m: M.Cushion, bevel: 4.5, z: 1, round: true, tex: velvet },
+  { d: (x, y) => Math.min(ell(x, y, 51, 32.4, 6.2, 3.2), ell(x, y, 98, 32.4, 6.2, 3.2)), m: M.Cushion, bevel: 3.2, z: 1.3, round: true, tex: velvet },
+];
+const SCENE: Obj[] = [
+  { d: (_x, y) => FLOOR - y, m: M.Floor, bevel: 0, z: 4 },
+  ...TV.map(grp(TVG)),
   { d: (x, y) => box(x, y, LX, LY, (SU.x1 - SU.x0) / 2, (SU.y1 - SU.y0) / 2, 0), m: M.Screen, bevel: 0, z: 0 },
-  // диван
-  { d: (x, y) => box(x, y, 74.5, 34, 24, 13, 6), m: M.Frame, bevel: 4, z: -4, tex: weave },
-  { d: (x, y) => box(x, y, 64.4, 33.6, 9.7, 9.2, 4.4), m: M.Cushion, bevel: 4.5, z: -2, round: true, tex: weave },
-  { d: (x, y) => box(x, y, 84.6, 33.6, 9.7, 9.2, 4.4), m: M.Cushion, bevel: 4.5, z: -2, round: true, tex: weave },
-  { d: (x, y) => box(x, y, 65, 45.2, 10.2, 4.6, 2.6), m: M.Cushion, bevel: 3, z: 0, round: true, tex: weave },
-  { d: (x, y) => box(x, y, 85, 45.2, 10.2, 4.6, 2.6), m: M.Cushion, bevel: 3, z: 0, round: true, tex: weave },
-  { d: (x, y) => box(x, y, 74.5, 51.6, 27, 2.8, 1.2), m: M.Base, bevel: 1.2, z: 0.5 },
-  { d: (x, y) => Math.min(box(x, y, 51.6, 56.2, 1.1, 1.8, 0.4), box(x, y, 97.4, 56.2, 1.1, 1.8, 0.4)), m: M.Leg, bevel: 0.5, z: 0 },
-  { d: (x, y) => box(x, y, 51, 42.6, 5, 11.6, 4.6), m: M.Cushion, bevel: 4.5, z: 1, round: true, tex: weave },
-  { d: (x, y) => box(x, y, 98, 42.6, 5, 11.6, 4.6), m: M.Cushion, bevel: 4.5, z: 1, round: true, tex: weave },
+  ...SOFA.map(grp(SOG)),
 ];
 const SCREEN_ID = SCENE.findIndex((o) => o.m === M.Screen);
 const SOFA_FROM = SCENE.findIndex((o) => o.m === M.Frame);
-const VCR = { x: 30.2, y: 46.7 }; // табло видеомагнитофона
+const [vx, vy] = toW(TVG, 30.2, 46.7);
+const VCR = { x: vx, y: vy }; // табло видеомагнитофона
 
 /* ───── кот ───── */
 interface Pose {
@@ -163,9 +219,11 @@ interface Pose {
   earR: number;
   flick: number; // кончик хвоста −1…1
 }
+// кот задан в координатах дивана; в сцену — через toW(SOG, …)
 const CAT_BODY = 100, CAT_PAWS = 101, CAT_TAIL = 102;
+const [cbx, cby0] = toW(SOG, 46, 16), [, cby1] = toW(SOG, 46, 54);
 // клетки, где может оказаться кот (с запасом на тень справа от него)
-const CB = { c0: Math.floor(46 / SC), c1: COLS, r0: Math.floor(16 / (2 * SC)), r1: Math.ceil(54 / (2 * SC)) };
+const CB = { c0: Math.floor(cbx / SC), c1: COLS, r0: Math.floor(cby0 / (2 * SC)), r1: Math.ceil(cby1 / (2 * SC)) };
 
 const rot = ([x, y]: P2, [ox, oy]: P2, a: number): P2 => {
   const c = Math.cos(a), s = Math.sin(a);
@@ -176,31 +234,42 @@ const shrink = (pts: P2[], k: number): P2[] => {
   return pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k + 0.5] as P2);
 };
 
+// глаза в координатах кота: центр и полуоси; дальний (левый) чуть меньше — голова повёрнута к телевизору
+const eyeSpots = (p: Pose): [number, number, number, number][] => [
+  [p.hx - 4.6, p.hy - 0.6, 1.45, 1.05],
+  [p.hx + 1.1, p.hy - 0.9, 1.7, 1.2],
+];
+
 function makeCat(p: Pose) {
   const { hx, hy, br } = p;
-  const by = 36.3 - br * 0.25, bry = 7 + br * 0.35;
+  // тело — «батон» на сиденье, справа бедро; грудка под головой
+  const by = 35.6 - br * 0.25, bry = 6.6 + br * 0.35;
   const ear = (a: P2, b: P2, c: P2, ang: number) => {
     const o: P2 = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
     return [a, rot(b, o, ang), rot(c, o, ang)] as P2[];
   };
-  const eL = ear([hx - 7.7, hy - 2.9], [hx - 2.7, hy - 6.5], [hx - 7.3, hy - 12.6], p.earL);
-  const eR = ear([hx + 2.2, hy - 6.8], [hx + 7.5, hy - 3.7], [hx + 6.5, hy - 13.1], p.earR);
+  const eL = ear([hx - 7.4, hy - 2.6], [hx - 2.4, hy - 5.9], [hx - 6.8, hy - 11.4], p.earL);
+  const eR = ear([hx + 1.8, hy - 6.1], [hx + 7, hy - 3.2], [hx + 6.2, hy - 11.8], p.earR);
   const iL = shrink(eL, 0.5);
   const iR = shrink(eR, 0.5);
-  const head = (x: number, y: number) => ell(x, y, hx, hy, 8.1, 7.1);
+  // круглая голова, внизу шире — пухлые щёки; морда повёрнута к телевизору, влево
+  const head = (x: number, y: number) => smin(ell(x, y, hx, hy, 7.8, 6.6), ell(x, y, hx - 0.8, hy + 2.3, 7.4, 4.3), 2);
   const body = (x: number, y: number) => {
-    const b = smin(ell(x, y, 78, by, 16.2 + br * 0.12, bry), ell(x, y, 87.6, 37.6 - br * 0.2, 6.4, 6.6), 3);
-    return Math.min(smin(b, head(x, y), 3.2), tri(x, y, eL[0], eL[1], eL[2]) - 0.45, tri(x, y, eR[0], eR[1], eR[2]) - 0.45);
+    let b = smin(ell(x, y, 77.5, by, 15.5 + br * 0.12, bry), ell(x, y, 88, 36.6 - br * 0.2, 6.6, 6.2), 3);
+    b = smin(b, ell(x, y, 66.5, 37.5, 6, 5), 2.5);
+    return Math.min(smin(b, head(x, y), 2.6), tri(x, y, eL[0], eL[1], eL[2]) - 0.5, tri(x, y, eR[0], eR[1], eR[2]) - 0.5);
   };
-  const paws = (x: number, y: number) => Math.min(cap(x, y, 66.8, 41.4, 57.2, 42, 2.05), cap(x, y, 69.8, 42.6, 60.8, 43.5, 1.95));
+  // короткие лапки выглядывают из-под подбородка, задняя — из-под живота у бедра; к кончику чуть шире
+  const paws = (x: number, y: number) =>
+    Math.min(cap(x, y, 64.6, 41.8, 60.8, 42.1, 1.5, 1.8), cap(x, y, 67, 43, 63.2, 43.4, 1.45, 1.75), cap(x, y, 86.4, 42, 82.6, 43.1, 1.4, 1.7));
   const f = p.flick;
   const T: P2[] = [
-    [93.2, 40.2],
-    [95.4, 44.6],
-    [91, 47.6],
-    [83, 48.6],
-    [76.4 + f * 0.8, 47.6 - f * 1.4],
-    [71.6 + f * 1.8, 46 - f * 3.4],
+    [92.5, 40.5],
+    [94.2, 44.4],
+    [90.5, 47.2],
+    [83, 48.2],
+    [76.5 + f * 0.8, 47.4 - f * 1.4],
+    [71.5 + f * 1.8, 46 - f * 3.2],
   ];
   const tail = (x: number, y: number) => {
     let d = 1e9;
@@ -217,10 +286,12 @@ function makeCat(p: Pose) {
   // материал и узор меха внутри тела
   const mat = (x: number, y: number): [M, number] => {
     if (tri(x, y, iL[0], iL[1], iL[2]) < 0 || tri(x, y, iR[0], iR[1], iR[2]) < 0) return [M.Pink, 1];
-    if (ell(x, y, hx - 4.4, hy + 3, 3.7, 2.4) < 0) return [M.Cream, 1];
-    if (ell(x, y, 66.4, 39.8, 5.4, 3.2) < 0 && head(x, y) > 0) return [M.Cream, 1];
+    // светлая мордочка с подбородком и грудка
+    if (ell(x, y, hx - 3.8, hy + 3.2, 4.2, 2.7) < 0) return [M.Cream, 1];
+    if (ell(x, y, 65.6, 38.8, 3.8, 2.8) < 0 && head(x, y) > 0) return [M.Cream, 1];
     const inHead = head(x, y) < 0;
-    if (inHead) return [M.Fur, y < hy - 2.6 ? (Math.sin(x * 2.1) > 0.3 ? 0.66 : 1) : 1];
+    // на лбу — полоски буквой «М»
+    if (inHead) return [M.Fur, y < hy - 2.4 && x > hx - 5.5 && x < hx + 4.5 && Math.sin((x - hx) * 2.2) > 0.3 ? 0.66 : 1];
     return [M.Fur, y > by + 3.5 ? 1 : stripe(x, y)];
   };
   return { body, paws, tail, mat, stripe, head };
@@ -378,6 +449,11 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     const sx = scr.getContext('2d', { willReadFrequently: true })!;
     let sw = 0, sh = 0, ps = 2;
     let glass: HTMLCanvasElement; // растр, виньетка, блик и скруглённые углы поверх экрана
+    // свечение экрана на стене — своим слоем, который гаснет к краям холста: телевизор у самого края,
+    // и без этого свет обрезается ровной рамкой
+    const glowCv = document.createElement('canvas');
+    const gctx = glowCv.getContext('2d')!;
+    const fade = document.createElement('canvas');
 
     // состояние кадра
     const glyph = new Int8Array(N);
@@ -475,6 +551,25 @@ export function Den({ channels }: { channels: Channel[] | null }) {
         g.fillRect(W - wdt, H - k - pu, wdt, pu);
       }
       upx = cw / SC;
+      glowCv.width = fade.width = canvas.width;
+      glowCv.height = fade.height = canvas.height;
+      const fx = fade.getContext('2d')!;
+      const FW = fade.width, FH = fade.height, m = Math.round(12 * upx);
+      fx.fillStyle = '#fff';
+      fx.fillRect(0, 0, FW, FH);
+      fx.globalCompositeOperation = 'destination-out';
+      for (const [x1, y1, x2, y2, rx, ry, rw, rh] of [
+        [0, 0, m, 0, 0, 0, m, FH],
+        [FW, 0, FW - m, 0, FW - m, 0, m, FH],
+        [0, 0, 0, m, 0, 0, FW, m],
+        [0, FH, 0, FH - m, 0, FH - m, FW, m],
+      ]) {
+        const lg = fx.createLinearGradient(x1, y1, x2, y2);
+        lg.addColorStop(0, 'rgba(0,0,0,1)');
+        lg.addColorStop(1, 'rgba(0,0,0,0)');
+        fx.fillStyle = lg;
+        fx.fillRect(rx, ry, rw, rh);
+      }
       setU(upx / dpr);
     };
 
@@ -666,9 +761,13 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     };
 
     /* ── символы и цвет каждой клетки ── */
-    const shade = (t: number, p: Pose) => {
-      const cat = makeCat(p);
-      const parts3 = [cat.body, cat.paws, cat.tail];
+    const shade = (t: number, cat: ReturnType<typeof makeCat>) => {
+      // кот задан в координатах дивана; здесь нужна его форма в сцене — для тени на диване
+      const W = (f: (x: number, y: number) => number) => (x: number, y: number) => f(...toL(SOG, x, y)) * SOG.k;
+      const cBody = W(cat.body), cPaws = W(cat.paws), cTail = W(cat.tail);
+      const parts3 = [cBody, cPaws, cTail];
+      // кот освещён тёплым: экран только чуть подкрашивает его, иначе рыжий кот становится синим и грязным
+      const warm: RGB = [0.15 * tvC[0] + 0.82, 0.15 * tvC[1] + 0.72, 0.15 * tvC[2] + 0.58];
       const fl = still ? 1 : 1 + 0.045 * Math.sin(t * 13.1) + 0.035 * Math.sin(t * 7.3 + 1) + 0.025 * Math.sin(t * 23.7 + 2);
       const I = tvI * fl;
       const G = 2.2 * I;
@@ -685,14 +784,15 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           let z = f >= 0 ? SCENE[f].z : -10;
           let shadow = 1, ao = 1, top = RAMP.length - 1;
           let inside = S.ids[i * 5] >= 0;
+          let hit = false;
           if (c >= CB.c0 && c < CB.c1 && r >= CB.r0 && r < CB.r1) {
-            let hit = false, same = true, ff = -1;
+            let same = true, ff = -1;
             for (let s = 0; s < 5; s++) {
               const qx = x + SAMPLE[s][0] * SC, qy = y + SAMPLE[s][1] * SC;
               let id = S.ids[i * 5 + s];
-              if (cat.tail(qx, qy) < 0) id = CAT_TAIL;
-              else if (cat.paws(qx, qy) < 0) id = CAT_PAWS;
-              else if (cat.body(qx, qy) < 0) id = CAT_BODY;
+              if (cTail(qx, qy) < 0) id = CAT_TAIL;
+              else if (cPaws(qx, qy) < 0) id = CAT_PAWS;
+              else if (cBody(qx, qy) < 0) id = CAT_BODY;
               if (id >= CAT_BODY) hit = true;
               ids5[s] = id;
               if (id > ff) ff = id;
@@ -700,36 +800,34 @@ export function Den({ channels }: { channels: Channel[] | null }) {
             }
             if (hit) {
               f = ff;
-              const fn = parts3[f - CAT_BODY];
-              const [gx, gy, d] = normal(fn, x, y, f === CAT_BODY ? 7 : 2.2, nrmBuf, 0);
+              const [gx, gy, d] = normal(parts3[f - CAT_BODY], x, y, (f === CAT_BODY ? 7 : 2.2) * SOG.k, nrmBuf, 0);
               nx = nrmBuf[0];
               ny = nrmBuf[1];
               nz = nrmBuf[2];
               z = 3;
               inside = true;
               e = same ? -1 : CHARS.indexOf(edgeChar(gx, gy, d, true));
+              // узор меха — в координатах кота
+              const [cx_, cy_] = toL(SOG, x, y);
               const cid = ids5[0];
               if (f === CAT_BODY && cid === CAT_BODY) {
-                [m, tex] = cat.mat(x, y);
+                [m, tex] = cat.mat(cx_, cy_);
                 // на морде символы реже — глаза, нос и усы должны читаться
-                if (cat.head(x, y) < -0.6) top = 4;
-              }
-              else if (f === CAT_PAWS && cid === CAT_PAWS) (m = M.Cream), (tex = 1);
-              else if (f === CAT_TAIL && cid === CAT_TAIL) (m = M.Fur), (tex = cat.stripe(x * 1.4, y));
-              else if (cid < CAT_BODY) {
-                // край кота поверх дивана: цвет — кота
-                m = f === CAT_PAWS ? M.Cream : M.Fur;
-                tex = 1;
-              } else [m, tex] = f === CAT_PAWS ? [M.Cream, 1] : cat.mat(x, y);
-            } else if (f >= SOFA_FROM) {
-              // диван рядом с котом темнее, а справа от него — тень от экрана
-              const dc = Math.min(cat.body(x, y), cat.paws(x, y), cat.tail(x, y));
-              ao = 0.55 + 0.45 * clamp(dc / 5, 0, 1);
-              const lx = LX - x, ly = LY - y, ll = Math.hypot(lx, ly);
-              const sx_ = x + (lx / ll) * 3.2, sy_ = y + (ly / ll) * 3.2;
-              const ds = Math.min(cat.body(sx_, sy_), cat.tail(sx_, sy_));
-              shadow = ds < 0 ? 0.3 : ds < 1.2 ? 0.6 : 1;
+                if (cat.head(cx_, cy_) < -0.6) top = 6;
+              } else if (f === CAT_PAWS) (m = M.Cream), (tex = 1);
+              else if (f === CAT_TAIL) (m = M.Fur), (tex = cid === CAT_TAIL ? cat.stripe(cx_ * 1.4, cy_) : 1);
+              else if (cid < CAT_BODY) (m = M.Fur), (tex = 1); // край кота поверх дивана: цвет — кота
+              else [m, tex] = cat.mat(cx_, cy_);
             }
+          }
+          if (!hit && f >= SOFA_FROM && c >= CB.c0 && c < CB.c1 && r >= CB.r0 && r < CB.r1) {
+            // диван рядом с котом темнее, а справа от него — тень от экрана
+            const dc = Math.min(cBody(x, y), cPaws(x, y), cTail(x, y));
+            ao = 0.55 + 0.45 * clamp(dc / 5, 0, 1);
+            const lx = LX - x, ly = LY - y, ll = Math.hypot(lx, ly);
+            const sx_ = x + (lx / ll) * 3.2 * SOG.k, sy_ = y + (ly / ll) * 3.2 * SOG.k;
+            const ds = Math.min(cBody(sx_, sy_), cTail(sx_, sy_));
+            shadow = ds < 0 ? 0.3 : ds < 1.2 * SOG.k ? 0.6 : 1;
           }
           const mt = MATS[m];
           // свет экрана: ближе и «лицом» к нему — ярче
@@ -745,10 +843,19 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           // слабый лунный свет сверху справа и темнота комнаты
           const moon = Math.max(0, nx * 0.45 - ny * 0.55 + nz * 0.62) * 0.55;
           const k = lam * fall;
-          const amb = f >= CAT_BODY ? 1.7 : 1; // кот — главный, чуть светлее остального
-          const R = mt.c[0] * (0.1 * amb + tvC[0] * k + 0.17 * moon) * ao * tex;
-          const Gc = mt.c[1] * (0.09 * amb + tvC[1] * k + 0.18 * moon) * ao * tex;
-          const B = mt.c[2] * (0.15 * amb + tvC[2] * k + 0.3 * moon) * ao * tex;
+          const lc = hit ? warm : tvC;
+          // кот — главный: светлее остального и с мягким светом спереди-сверху, чтобы читался весь, а не только бок к экрану
+          // темнота комнаты и луна холодные, но на коте — нейтральные: иначе рыжий и кремовый уходят в лиловый
+          const fill = (hit ? 0.42 * nz + 0.3 * Math.max(0, -ny) : f >= SOFA_FROM ? 0.3 * nz + 0.3 * Math.max(0, -ny) : 0) * Math.min(1, I);
+          // заполняющий свет — нейтральный: от синего экрана ткань дивана тёмная и без объёма
+          const fc: RGB = hit ? lc : [0.78, 0.74, 0.86];
+          // диван тоже чуть светлее комнаты: иначе в темноте не видно ни пуговиц, ни валиков
+          const sofa = !hit && f >= SOFA_FROM ? 1.7 : 1;
+          const [aR, aG, aB] = hit ? [0.22, 0.19, 0.16] : [0.1 * sofa, 0.09 * sofa, 0.15 * sofa];
+          const [mR, mG, mB] = hit ? [0.2, 0.2, 0.2] : [0.17 * sofa, 0.18 * sofa, 0.3 * sofa];
+          const R = mt.c[0] * (aR + lc[0] * k + fc[0] * fill + mR * moon) * ao * tex;
+          const Gc = mt.c[1] * (aG + lc[1] * k + fc[1] * fill + mG * moon) * ao * tex;
+          const B = mt.c[2] * (aB + lc[2] * k + fc[2] * fill + mB * moon) * ao * tex;
           const lum = 0.2126 * R + 0.7152 * Gc + 0.0722 * B;
           let v = clamp(lum / 0.42, 0, 1);
           let g = 0;
@@ -787,141 +894,175 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       return I;
     };
 
-    /* ── пиксельные мелочи: глаза, нос, усы ── */
+    /* ── из координат сцены в пиксели холста ── */
     const X = (x: number) => Math.round(x * upx);
     const Y = (y: number) => Math.round(y * upx);
-    const ellPx = (cx: number, cy: number, rx: number, ry: number, top = -Infinity) => {
+    /* ── морда поверх символов: глаза, нос, рот и усы — мелкими пикселями ── */
+    const PX = (x: number, y: number): P2 => {
+      const [wx, wy] = toW(SOG, x, y);
+      return [Math.round(wx * upx), Math.round(wy * upx)];
+    };
+    // миндалина: шире посередине, острее к уголкам; top — отрезать всё выше (веко)
+    const almond = (cx: number, cy: number, rx: number, ry: number, top = -Infinity) => {
       const n = Math.ceil(ry / pu);
       for (let j = -n; j <= n; j++) {
         const yy = j * pu;
         if (cy + yy < top) continue;
         const k = 1 - (yy * yy) / (ry * ry);
         if (k <= 0) continue;
-        const hw = Math.max(pu, Math.round((rx * Math.sqrt(k)) / pu) * pu);
-        ctx.fillRect(Math.round(cx - hw), Math.round(cy + yy - pu / 2), hw * 2, pu);
+        const hw = Math.max(pu, Math.round(rx * k ** 0.7));
+        ctx.fillRect(Math.round(cx - hw), Math.round(cy + yy), hw * 2, pu);
       }
     };
-    const arcPx = (cx: number, cy: number, rx: number, h: number, up: boolean) => {
+    const ellPx = (cx: number, cy: number, rx: number, ry: number) => {
+      const n = Math.ceil(ry / pu);
+      for (let j = -n; j <= n; j++) {
+        const yy = j * pu;
+        const k = 1 - (yy * yy) / (ry * ry);
+        if (k <= 0) continue;
+        const hw = Math.max(pu, Math.round(rx * Math.sqrt(k)));
+        ctx.fillRect(Math.round(cx - hw), Math.round(cy + yy), hw * 2, pu);
+      }
+    };
+    const arcPx = (cx: number, cy: number, rx: number, h: number, up: boolean, w = pu) => {
       const n = Math.max(2, Math.round(rx / pu));
       for (let j = -n; j <= n; j++) {
         const k = j / n;
-        const yy = Math.round(((1 - k * k) * h) / pu) * pu * (up ? -1 : 1);
-        ctx.fillRect(Math.round(cx + j * pu), Math.round(cy + yy), pu, pu * 1.5);
+        const yy = Math.round((1 - k * k) * h) * (up ? -1 : 1);
+        ctx.fillRect(Math.round(cx + j * pu), Math.round(cy + yy), pu, w);
       }
     };
     const face = (t: number, p: Pose, I: number) => {
       const { hx, hy } = p;
-      const glow: RGB = [0.78 * 0.65 + tvC[0] * 0.35, 0.95 * 0.65 + tvC[1] * 0.35, 0.35 * 0.65 + tvC[2] * 0.35];
-      const gb = clamp(0.45 + 0.7 * I, 0, 1.1);
-      const iris = `rgb(${glow.map((v) => Math.round(clamp(v * gb, 0, 1) * 255))})`;
-      // куда смотрит: на экран, а если мышь рядом — на неё
-      let gaze = -0.6;
-      if (mouse.x >= 0 && t - mouse.at < 4) gaze = clamp((mouse.x - hx) / 18, -1, 1) * 0.6;
-      const happy = mood === 'happy';
+      const U = upx * SOG.k; // пикселей устройства в единице кота
       const yawn = mood === 'yawn' ? Math.sin(clamp((moodUntil - t) / 1.8, 0, 1) * Math.PI) : 0;
-      const E: [number, number, number, number][] = [
-        [hx - 4.8, hy - 0.8, 1.4, 1.15],
-        [hx + 1, hy - 1.1, 1.75, 1.35],
-      ];
-      for (const [ex, ey, rx, ry] of E) {
-        const cx = X(ex), cy = Y(ey), RX = rx * upx, RY = ry * upx;
-        // закрытые глаза — светлые дужки на тёмной полоске, иначе на тёмном мехе их не видно
+      // глаза янтарно-зелёные; экран только чуть подкрашивает их
+      const glow: RGB = [0.74 * 0.8 + tvC[0] * 0.2, 0.9 * 0.8 + tvC[1] * 0.2, 0.3 * 0.8 + tvC[2] * 0.2];
+      const gb = clamp(0.55 + 0.6 * I, 0, 1.1);
+      const rgb = (c: RGB, k: number) => `rgb(${c.map((v) => Math.round(clamp(v * k, 0, 1) * 255))})`;
+      // куда смотрит: на экран, а если мышь рядом — на неё
+      const [hwx] = toW(SOG, hx, hy);
+      let gaze = -0.6;
+      if (mouse.x >= 0 && t - mouse.at < 4) gaze = clamp((mouse.x - hwx) / 22, -1, 1) * 0.6;
+      const happy = mood === 'happy';
+      for (const [ex, ey, rx, ry] of eyeSpots(p)) {
+        const [cx, cy] = PX(ex, ey);
+        const RX = rx * U, RY = ry * U;
+        // закрытые глаза — светлые дужки с тёмной каймой: «‿» во сне, «^» от удовольствия и при зевке
         if (happy || yawn > 0.2 || eyes < 0.12) {
           const up = happy || yawn > 0.2;
-          const y = cy + (up ? RY * 0.35 : -RY * 0.15);
+          const y = cy + (up ? RY * 0.3 : -RY * 0.1), h = RY * (up ? 0.6 : 0.45);
+          const w = Math.max(2 * pu, Math.round(U / 4));
           ctx.fillStyle = '#140a0c';
-          ellPx(cx, y + (up ? -RY * 0.25 : RY * 0.2), RX + pu, RY * 0.62);
+          arcPx(cx, y - pu, RX * 1.1, h, up, w + 2 * pu);
           ctx.fillStyle = '#f3c08c';
-          arcPx(cx, y, RX * 0.9, RY * (up ? 0.55 : 0.4), up);
+          arcPx(cx, y, RX, h, up, w);
           continue;
         }
-        const lidY = cy - RY + (1 - eyes) * RY * 1.6;
-        ctx.fillStyle = '#120a10';
-        ellPx(cx, cy, RX + pu, RY + pu);
-        // свечение глаз в темноте
+        const lidY = cy - RY + (1 - eyes) * RY * 2;
+        // мягкое свечение в темноте
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, RX * 3);
-        gr.addColorStop(0, `rgba(${glow.map((v) => Math.round(clamp(v, 0, 1) * 255))},${0.22 * eyes * gb})`);
+        const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, RX * 2.6);
+        gr.addColorStop(0, `rgba(${glow.map((v) => Math.round(clamp(v, 0, 1) * 255))},${0.18 * eyes * gb})`);
         gr.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = gr;
-        ctx.fillRect(cx - RX * 3, cy - RX * 3, RX * 6, RX * 6);
+        ctx.fillRect(cx - RX * 2.6, cy - RX * 2.6, RX * 5.2, RX * 5.2);
         ctx.restore();
-        ctx.fillStyle = iris;
-        ellPx(cx, cy, RX, RY, lidY);
+        // тонкая тёмная кайма, радужка: сверху в тени века, снизу светлее
+        ctx.fillStyle = '#1a0c08';
+        almond(cx, cy, RX + pu, RY + pu);
+        ctx.fillStyle = rgb(glow, gb * 0.7);
+        almond(cx, cy, RX, RY, lidY);
+        ctx.fillStyle = rgb(glow, gb);
+        almond(cx, cy + RY * 0.25, RX * 0.85, RY * 0.75, Math.max(lidY, cy - RY * 0.2));
+        // зрачок — щёлка, в темноте шире
         ctx.fillStyle = '#0b0608';
-        const pw = Math.max(pu, Math.round((RX * 0.42) / pu) * pu);
-        const pcx = cx + gaze * RX * 0.55;
-        for (let yy = -RY * 0.8; yy <= RY * 0.8; yy += pu) if (cy + yy >= lidY) ctx.fillRect(Math.round(pcx - pw / 2), Math.round(cy + yy), pw, pu);
+        const pw = Math.max(pu * 2, Math.round(RX * (0.22 + 0.25 * clamp(1 - I, 0, 1))));
+        const pcx = cx + gaze * RX * 0.45;
+        for (let yy = -RY * 0.85; yy <= RY * 0.85; yy += pu) {
+          if (cy + yy < lidY) continue;
+          const w = Math.max(pu, Math.round(pw * Math.sqrt(1 - (yy / RY) ** 2)));
+          ctx.fillRect(Math.round(pcx - w / 2), Math.round(cy + yy), w, pu);
+        }
+        // блики
         if (cy - RY * 0.45 >= lidY) {
+          const s = Math.max(pu, Math.round(U * 0.22));
           ctx.fillStyle = '#fff';
-          ctx.fillRect(Math.round(cx - RX * 0.45), Math.round(cy - RY * 0.5), pu, pu);
+          ctx.fillRect(Math.round(cx - RX * 0.45), Math.round(cy - RY * 0.5), s, s);
+          ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          ctx.fillRect(Math.round(cx + RX * 0.3), Math.round(cy + RY * 0.3), pu, pu);
         }
         if (eyes < 0.95) {
-          ctx.fillStyle = '#2a1208';
+          ctx.fillStyle = '#f3c08c';
           ctx.fillRect(Math.round(cx - RX), Math.round(lidY - pu), Math.round(RX * 2), pu);
         }
       }
-      // нос и рот
-      const nx = X(hx - 5.5), ny = Y(hy + 1.8);
+      // нос: розовый треугольник с бликом
+      const [nx, ny] = PX(hx - 5.3, hy + 1.6);
+      const nw = Math.round(1.3 * U), nh = Math.max(3 * pu, Math.round(0.8 * U));
       if (yawn > 0.05) {
-        // зевок: светлый край, тёмная пасть, язык и два клычка — на тёмном мехе иначе не видно
-        const RX = 1.15 * upx, RY = Math.max(pu, 1.45 * upx * yawn);
-        const my = ny + 0.6 * upx + RY;
+        // зевок: светлый край, тёмная пасть, язык и два клычка
+        const RX = 1.2 * U, RY = Math.max(pu, 1.5 * U * yawn);
+        const my = ny + nh + RY;
         ctx.fillStyle = '#f3c08c';
         ellPx(nx, my, RX + pu, RY + pu);
         ctx.fillStyle = '#2c0812';
         ellPx(nx, my, RX, RY);
         ctx.fillStyle = '#ff7a8e';
         ellPx(nx, my + RY * 0.5, RX * 0.6, RY * 0.4);
-        if (RY > 2 * pu) {
+        if (RY > 4 * pu) {
+          const s = Math.max(pu, Math.round(U * 0.18));
           ctx.fillStyle = '#fff';
-          ctx.fillRect(Math.round(nx - RX * 0.55), Math.round(my - RY + pu * 0.5), pu, pu);
-          ctx.fillRect(Math.round(nx + RX * 0.55 - pu), Math.round(my - RY + pu * 0.5), pu, pu);
+          ctx.fillRect(Math.round(nx - RX * 0.55), Math.round(my - RY + pu), s, s * 2);
+          ctx.fillRect(Math.round(nx + RX * 0.55 - s), Math.round(my - RY + pu), s, s * 2);
         }
       } else {
-        ctx.fillStyle = '#3a1a12';
-        for (const [dx, dy] of [
-          [-2, 2],
-          [-1, 3],
-          [0, 2],
-          [1, 3],
-          [2, 2],
-          [0, 1],
-        ])
-          ctx.fillRect(nx + dx * pu, ny + dy * pu + pu, pu, pu);
+        // рот буквой «ω»
+        ctx.fillStyle = '#6b2e22';
+        const my = ny + nh;
+        const lw = Math.max(pu, Math.round(U / 8));
+        ctx.fillRect(nx - Math.floor(lw / 2), my, lw, Math.round(U * 0.35));
+        arcPx(nx - 0.42 * U, my + Math.round(U * 0.35), 0.42 * U, 0.3 * U, false, lw);
+        arcPx(nx + 0.42 * U, my + Math.round(U * 0.35), 0.42 * U, 0.3 * U, false, lw);
       }
-      ctx.fillStyle = '#ff8fa3';
-      for (let j = 0; j < 3; j++) ctx.fillRect(nx - (2 - j) * pu, ny - pu + j * pu, (5 - j * 2) * pu, pu);
-      // усы
-      ctx.fillStyle = `rgba(245,236,255,${0.35 + 0.35 * Math.min(1, I)})`;
-      const wx = hx - 6.6, wy = hy + 2.7;
-      for (const a of [-0.16, 0.02, 0.2]) {
-        const n = Math.round((5.6 * upx) / pu);
-        for (let j = 0; j < n; j++) {
-          const q = j / n;
-          ctx.fillRect(X(wx) - j * pu, Math.round(Y(wy) + Math.tan(a) * j * pu + q * q * upx * 0.6), pu, pu);
+      for (let yy = 0; yy < nh; yy += pu) {
+        const w = Math.max(pu, Math.round(nw * (1 - yy / nh)));
+        ctx.fillStyle = yy < nh * 0.25 ? '#ffc6d2' : '#ff8fa3';
+        ctx.fillRect(Math.round(nx - w / 2), ny + yy, w, pu);
+      }
+      // усы: тонкие, длинные, чуть провисают; на дальней щеке — покороче
+      ctx.fillStyle = `rgba(250,242,255,${0.45 + 0.35 * Math.min(1, I)})`;
+      const whisk = (x0: number, y0: number, len: number, dir: number) => {
+        const [wx, wy] = PX(x0, y0);
+        for (const a of [-0.2, 0, 0.2]) {
+          const n = Math.round((len * U) / pu);
+          for (let j = 0; j < n; j++) {
+            const q = j / n;
+            ctx.fillRect(wx + dir * j * pu, Math.round(wy + Math.tan(a) * j * pu + q * q * U * 0.7 + a * U * 1.4), pu, pu);
+          }
         }
-      }
+      };
+      whisk(hx - 6.6, hy + 2.8, 6.5, -1);
+      whisk(hx + 4.2, hy + 3, 3.4, 1);
     };
 
     const particles = (t: number, p: Pose) => {
       for (const q of parts) {
         const a = (t - q.t0) / q.life;
         const alpha = a < 0.15 ? a / 0.15 : 1 - Math.max(0, a - 0.5) / 0.5;
-        const bx = q.k === 'z' ? p.hx + 5.5 : p.hx - 1, by = q.k === 'z' ? p.hy - 9 : p.hy - 10;
-        const x = bx + q.x + q.vx * (t - q.t0) + Math.sin((t - q.t0) * 3 + q.t0) * 0.7;
-        const y = by + q.y + q.vy * (t - q.t0);
+        // кот крупный и голова под самым верхом сцены: сердечки — с макушки, иначе сразу улетают за край
+        const bx = q.k === 'z' ? p.hx + 5.5 : p.hx - 1, by = q.k === 'z' ? p.hy - 9 : p.hy - 6.5;
+        const [x, y] = toW(SOG, bx + q.x + q.vx * (t - q.t0) + Math.sin((t - q.t0) * 3 + q.t0) * 0.7, by + q.y + q.vy * (t - q.t0));
         ctx.globalAlpha = clamp(alpha, 0, 1);
         if (q.k === 'heart') {
           ctx.fillStyle = '#ff7ab8';
-          const s = pu * (cw >= 5 ? 2 : 1);
           HEART.forEach((row, j) => {
-            for (let k = 0; k < row.length; k++) if (row[k] === 'X') ctx.fillRect(X(x) + k * s, Y(y) + j * s, s, s);
+            for (let k = 0; k < row.length; k++) if (row[k] === 'X') ctx.fillRect(X(x) + k * ps, Y(y) + j * ps, ps, ps);
           });
         } else {
           ctx.fillStyle = q.k === 'z' ? '#d9cffd' : '#ffd0e4';
-          const size = q.k === 'z' ? ch * (0.8 + a * 0.7) : ch * 0.9;
+          const size = (q.k === 'z' ? ch * (0.8 + a * 0.7) : ch * 0.9) * SOG.k;
           ctx.font = `${Math.round(size)}px DotGothic16, ui-monospace, monospace`;
           ctx.fillText(q.k === 'z' ? (a > 0.4 ? 'Z' : 'z') : q.ch, X(x), Y(y));
         }
@@ -933,7 +1074,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     const DIG: Record<string, string> = { 1: '010110010010111', 2: '111001111100111', 0: '111101101101111', ':': '000010000010000' };
     const vcr = (t: number) => {
       if (!still && Math.floor(t * 1.25) % 2) return;
-      const s = Math.max(1, Math.round(upx / 5)) * pu;
+      const s = Math.max(1, Math.round((upx * TVG.k) / 5)) * pu;
       ctx.fillStyle = '#5dff8a';
       let x = X(VCR.x);
       const y = Y(VCR.y) - s * 2;
@@ -947,7 +1088,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     /* ── надписи на экране ── */
     const osd = (t: number, mode: string) => {
       const x0 = SX0 * cw, y0 = SY0 * ch, W = (SX1 - SX0) * cw, H = (SY1 - SY0) * ch;
-      const fs = Math.round(ch * 0.95);
+      const fs = Math.round(ch * 0.9);
       ctx.font = `${fs}px DotGothic16, ui-monospace, monospace`;
       ctx.textBaseline = 'top';
       const txt = (s: string, x: number, y: number, c: string) => {
@@ -1003,7 +1144,8 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       tvI += (target * on - tvI) * Math.min(1, dt * 8);
       updateCat(t, dt);
       const p = pose(t);
-      const I = shade(t, p);
+      const cat = makeCat(p);
+      const I = shade(t, cat);
 
       const Wd = canvas.width, Hd = canvas.height;
       ctx.globalCompositeOperation = 'source-over';
@@ -1015,19 +1157,32 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       ctx.drawImage(colors, 0, 0, Wd, Hd);
       ctx.globalCompositeOperation = 'destination-over';
       ctx.drawImage(solid, 0, 0, Wd, Hd);
-      // свечение экрана на стене
+      // свечение экрана на стене: широкий отсвет и ореол поярче вокруг самого телевизора — за предметами,
+      // поэтому корпус и экран им не засвечиваются, а светится стена вокруг
       const col = tvC.map((v) => Math.round(clamp(v, 0, 1) * 255)).join(',');
-      // овал, чтобы свечение гасло раньше краёв холста
-      ctx.save();
-      ctx.translate(LX * upx, LY * upx);
-      ctx.scale(0.62, 1);
-      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 30 * upx);
-      g.addColorStop(0, `rgba(${col},${0.2 * Math.min(1.2, I)})`);
-      g.addColorStop(0.35, `rgba(${col},${0.07 * Math.min(1.2, I)})`);
+      const gI = Math.min(1.2, I);
+      gctx.globalCompositeOperation = 'source-over';
+      gctx.clearRect(0, 0, Wd, Hd);
+      gctx.save();
+      gctx.translate(LX * upx, LY * upx);
+      gctx.scale(0.75, 1);
+      const g = gctx.createRadialGradient(0, 0, 0, 0, 0, 44 * upx);
+      g.addColorStop(0, `rgba(${col},${0.34 * gI})`);
+      g.addColorStop(0.3, `rgba(${col},${0.13 * gI})`);
       g.addColorStop(1, `rgba(${col},0)`);
-      ctx.fillStyle = g;
-      ctx.fillRect(-30 * upx, -30 * upx, 60 * upx, 60 * upx);
-      ctx.restore();
+      gctx.fillStyle = g;
+      gctx.fillRect(-44 * upx, -44 * upx, 88 * upx, 88 * upx);
+      gctx.restore();
+      const hr = (SU.x1 - SU.x0) * upx * 1.25;
+      const halo = gctx.createRadialGradient(LX * upx, LY * upx, 0, LX * upx, LY * upx, hr);
+      halo.addColorStop(0, `rgba(${col},${0.4 * gI})`);
+      halo.addColorStop(0.5, `rgba(${col},${0.16 * gI})`);
+      halo.addColorStop(1, `rgba(${col},0)`);
+      gctx.fillStyle = halo;
+      gctx.fillRect(LX * upx - hr, LY * upx - hr, hr * 2, hr * 2);
+      gctx.globalCompositeOperation = 'destination-in';
+      gctx.drawImage(fade, 0, 0);
+      ctx.drawImage(glowCv, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
       vcr(t);
 
@@ -1189,7 +1344,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           <button
             type="button"
             className="den-hit den-cat"
-            style={rect(50, 17, 97, 50)}
+            style={rect(...toW(SOG, 50, 17), ...toW(SOG, 97, 50))}
             onClick={() => api.current?.pet()}
             onPointerMove={() => api.current?.stroke()}
             aria-label="Погладить кота"
