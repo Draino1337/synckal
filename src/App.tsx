@@ -3,6 +3,7 @@ import { usePath, link } from './router.ts';
 import { Starfield } from './components/Starfield.tsx';
 import { Saturn } from './components/Saturn.tsx';
 import { AsciiLogo } from './components/AsciiLogo.tsx';
+import { Garland } from './components/Garland.tsx';
 import { Home } from './pages/Home.tsx';
 import { Room } from './pages/Room.tsx';
 import { WINTER } from './lib/util.ts';
@@ -47,13 +48,7 @@ export default function App() {
                 <AsciiLogo path={roomId ? '/r/' + roomId : ''} />
               </a>
             </div>
-            {WINTER && (
-              <div className="garland" aria-hidden="true">
-                {Array.from({ length: 120 }, (_, i) => (
-                  <i key={i} />
-                ))}
-              </div>
-            )}
+            {WINTER && <Garland />}
           </header>
           <main key={section} className={section === first.current && isHome ? 'page intro-in' : 'page'}>
             {roomId ? (

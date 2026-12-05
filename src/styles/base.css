@@ -369,69 +369,16 @@ a {
 }
 
 /* ───────── Новый год (WINTER в util.ts) ───────── */
-/* гирлянда под шапкой: пиксельный провод провисает между лампочками, огни бегут в три такта */
+/* гирлянда под шапкой (Garland.tsx): холст в css-пикселях, браузер увеличивает его без сглаживания.
+   Ниже шапки — провод, лампочки и ореол; мышь проходит насквозь */
 .garland {
   position: absolute;
   top: 100%;
   left: 0;
-  right: 0;
-  display: flex;
-  height: 14px;
-  overflow: hidden;
+  width: 100%;
+  height: 30px;
   pointer-events: none;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='6' fill='%235b5a66'%3E%3Cpath d='M0 0h4v1H0zM4 1h4v1H4zM8 2h4v1H8zM12 3h8v1h-8zM20 2h4v1h-4zM24 1h4v1h-4zM28 0h4v1h-4z'/%3E%3C/svg%3E")
-    repeat-x;
-}
-/* лампочка висит в ложбинке провода: шаг 32px, как у узора провода */
-.garland i {
-  flex: none;
-  width: 4px;
-  height: 6px;
-  margin: 4px 14px 0;
-  border-top: 2px solid var(--line3);
-  background: var(--c);
-  opacity: 0.3;
-  animation: bulb 1.8s steps(1) infinite;
-}
-.garland i:nth-child(6n + 1) {
-  --c: #e0b64a;
-}
-.garland i:nth-child(6n + 2) {
-  --c: #b8a7f0;
-}
-.garland i:nth-child(6n + 3) {
-  --c: #6fd8f2;
-}
-.garland i:nth-child(6n + 4) {
-  --c: #f27aa6;
-}
-.garland i:nth-child(6n + 5) {
-  --c: #9fe870;
-}
-.garland i:nth-child(6n) {
-  --c: #f2994a;
-}
-.garland i:nth-child(3n + 2) {
-  animation-delay: -1.2s;
-}
-.garland i:nth-child(3n) {
-  animation-delay: -0.6s;
-}
-@keyframes bulb {
-  0% {
-    opacity: 1;
-    box-shadow: 0 2px 8px 1px var(--c);
-  }
-  33.333% {
-    opacity: 0.3;
-    box-shadow: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .garland i {
-    opacity: 0.85;
-    animation: none;
-  }
+  image-rendering: pixelated;
 }
 @media (max-width: 720px) {
   .hdr-in {
