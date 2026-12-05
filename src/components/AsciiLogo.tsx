@@ -1,7 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
-import { WINTER } from '../lib/util.ts';
 
-/* Логотип шапки в духе терминала: ASCII-котик и приглашение «divan.watch:~/r/код$», в конце мигает курсор.
+/* Логотип шапки в духе терминала: ASCII-котик, «divan.watch» ASCII-буквами, за ним «:~/r/код$» и мигающий курсор.
    Котик моргает и машет хвостом. Под курсором мыши котик жмурится и машет хвостом быстрее,
    котик и буквы по очереди подпрыгивают волной, а после «$» печатается «cd ~» — ссылка ведёт на главную.
    prefers-reduced-motion — всё неподвижно. */
@@ -33,22 +32,23 @@ export function cat(t: number, hov: boolean, still: boolean) {
   return g;
 }
 
-/** под Новый год — маленький красный колпак с помпоном на строке над ушами.
-    Лежит поверх текста котика, поэтому сам котик не меняется */
-export function CatHat({ className = '' }: { className?: string }) {
-  if (!WINTER) return null;
-  return (
-    <span className={`cat-hat ${className}`} aria-hidden="true">
-      {'   '}
-      <b>▄▀</b>
-      <i>•</i>
-    </span>
-  );
-}
-
 const esc = (c: string) => (c === '<' ? '&lt;' : c === '>' ? '&gt;' : c === '&' ? '&amp;' : c);
 const WORD = 'divan';
 const ZONE = '.watch';
+
+// буквы «divan.watch» в духе figlet small: 4 строки, той же высоты, что котик. Точка — блоком, чтобы не читалась как «o»
+const FONT: Record<string, string[]> = {
+  d: ['    _', ' __| |', '/ _` |', '\\__,_|'],
+  i: [' _', '(_)', '| |', '|_|'],
+  v: ['', '__ __', '\\ V /', ' \\_/'],
+  a: ['', ' __ _', '/ _` |', '\\__,_|'],
+  n: ['', ' _ _', "| ' \\", '|_||_|'],
+  '.': ['', '', '', '▄'],
+  w: ['', '__ __ __', '\\ V  V /', ' \\_/\\_/'],
+  t: [' _', '| |_', '|  _|', ' \\__|'],
+  c: ['', ' __', '/ _|', '\\__|'],
+  h: [' _', '| |_', "| ' \\", '|_||_|'],
+};
 
 /** path — где мы: '' на главной, '/r/код' в комнате */
 export function AsciiLogo({ path }: { path: string }) {
@@ -96,14 +96,15 @@ export function AsciiLogo({ path }: { path: string }) {
     <>
       <span className="logo-cat" style={{ '--i': 0 } as CSSProperties}>
         <pre ref={ref} className="alogo" />
-        <CatHat className="alogo" />
       </span>
       <span className="logo-word">
         {[...WORD + ZONE].map((c, i) => (
-          <span key={i} className={i < WORD.length ? undefined : 'z'} style={{ '--i': i + 1 } as CSSProperties}>
-            {c}
-          </span>
+          <pre key={i} className={i < WORD.length ? 'alogo' : 'alogo z'} style={{ '--i': i + 1 } as CSSProperties}>
+            {FONT[c].join('\n')}
+          </pre>
         ))}
+      </span>
+      <span className="logo-tail">
         <span className="logo-path">:~{path}$</span>
         <span className="logo-cmd"> cd ~</span>
         <i className="caret" />

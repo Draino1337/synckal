@@ -284,39 +284,49 @@ a {
   color: #fff;
   font-style: normal;
 }
+/* «divan.watch» ASCII-буквами: каждая буква — свой <pre>, чтобы прыгать в волне отдельно */
 .logo-word {
   display: flex;
-  align-items: baseline;
-  min-width: 0;
-  overflow: hidden;
-  font: 700 17px/1.3 var(--mono);
-  white-space: pre;
+  flex: none;
+  gap: 0.3em;
+  font-size: 8px;
 }
-.logo-word > span {
-  display: inline-block;
+.logo-word .alogo {
+  color: var(--ink);
 }
 .logo-word .z {
   color: var(--a);
 }
+/* «:~/r/код$», «cd ~» и курсор — обычным моноширинным шрифтом по нижней строке букв */
+.logo-tail {
+  display: flex;
+  align-items: baseline;
+  align-self: flex-end;
+  min-width: 0;
+  margin-left: -6px;
+  overflow: hidden;
+  font: 400 12px/1 var(--mono);
+  white-space: pre;
+}
 .logo-path {
+  overflow: hidden;
   color: var(--line3);
-  font-weight: 400;
+  text-overflow: ellipsis;
 }
 /* под курсором после «$» печатается « cd ~» */
 .logo-cmd {
   max-width: 0;
   overflow: hidden;
   color: var(--a-ink);
-  font-weight: 400;
   transition: max-width 0.4s steps(5);
 }
 .logo:hover .logo-cmd,
 .logo:focus-visible .logo-cmd {
   max-width: 5ch;
 }
-.logo-word .caret {
-  align-self: center;
-  height: 15px;
+.logo-tail .caret {
+  flex: none;
+  height: 10px;
   color: var(--a);
 }
 /* волна: котик подпрыгивает, за ним по очереди буквы; пока курсор на логотипе — раз в 1,4 с */
@@ -334,9 +344,15 @@ a {
     transform: none;
   }
 }
+/* на телефоне котик и буквы мельче, чтобы курсор влез в строку */
 @media (max-width: 600px) {
-  .logo-word .logo-path,
-  .logo-word .logo-cmd {
+  .logo .alogo,
+  .logo-word {
+    font-size: 7px;
+    line-height: 7px;
+  }
+  .logo-tail .logo-path,
+  .logo-tail .logo-cmd {
     display: none;
   }
 }
@@ -410,21 +426,6 @@ a {
     opacity: 0.3;
     box-shadow: none;
   }
-}
-/* шапка на котике (CatHat в AsciiLogo.tsx): строкой выше ушей; у котиков высота строки равна размеру шрифта */
-.cat-hat {
-  position: absolute;
-  top: -1em;
-  left: 0;
-  white-space: pre;
-  pointer-events: none;
-}
-.cat-hat b {
-  color: #f24d5c;
-}
-.cat-hat i {
-  color: #fff;
-  font-style: normal;
 }
 @media (prefers-reduced-motion: reduce) {
   .garland i {

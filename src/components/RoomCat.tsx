@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { cat, CatHat } from './AsciiLogo.tsx';
+import { cat } from './AsciiLogo.tsx';
 import type { Pet, User } from '../lib/room.ts';
 
 const HELLO = 4000; // мс радуется новому гостю
@@ -108,7 +108,6 @@ export function RoomCat({ playing, users, pet, onPet, msg }: { playing: boolean;
     >
       <span ref={el} aria-hidden="true" />
       <b ref={markEl} className="cat-mark" aria-hidden="true" />
-      <CatHat />
     </button>
   );
 }

@@ -27,16 +27,20 @@ function RoomCard({ r }: { r: ListedRoom }) {
     <a href={`/r/${r.id}`} onClick={link} className="rc card hov rv">
       <div className="rc-shot">
         {r.videoId ? <img src={thumb(r.videoId)} alt="" loading="lazy" width={320} height={180} /> : <pre className="rc-tv" aria-hidden="true">{'[ ▶ ]\nпусто'}</pre>}
-        <span className={r.playing ? 'rc-state is-live' : 'rc-state'}>
-          {r.videoId ? (r.playing ? <><i /> смотрят</> : 'пауза') : 'ничего не играет'}
-        </span>
-        {r.queue > 0 && <span className="rc-queue">+{r.queue} в очереди</span>}
+        {/* без видео плашка не нужна: экран и так пишет «пусто» */}
+        {r.videoId && <span className={r.playing ? 'rc-state is-live' : 'rc-state'}>{r.playing ? <><i /> смотрят</> : 'пауза'}</span>}
       </div>
       <div className="rc-body">
         <b className="rc-video" title={r.video}>
           {r.video || 'Ждут, кто включит видео'}
         </b>
-        {r.author && <small className="rc-author">{r.author}</small>}
+        {(r.author || r.queue > 0) && (
+          <small className="rc-author">
+            {r.author}
+            {r.author && r.queue > 0 && ' · '}
+            {r.queue > 0 && <span className="rc-queue">+{r.queue} в очереди</span>}
+          </small>
+        )}
         <div className="rc-foot">
           <span className="rc-faces" aria-hidden="true">
             {r.users.slice(0, 5).map((u, i) => (

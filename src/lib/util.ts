@@ -43,7 +43,7 @@ export const randomName = () => ADJ[(Math.random() * ADJ.length) | 0] + ' ' + NO
 
 export const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 
-/** новогоднее оформление (снег, гирлянда, шапка на котике): с 1 декабря по 10 января */
+/** новогоднее оформление (снег, гирлянда): с 1 декабря по 10 января */
 export const WINTER = ((d) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 10))(new Date());
 
 const YT_RE = /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[\w-]{11}[^\s]*/i;

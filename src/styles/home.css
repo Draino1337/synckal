@@ -1,4 +1,4 @@
-/* ───────── главная: заголовок с действиями на первом экране, ниже — комнаты ───────── */
+/* ───────── главная: заголовок с действиями на первом экране, комнаты — справа (на узком экране — ниже) ───────── */
 .home {
   padding-bottom: 72px;
 }
@@ -90,8 +90,7 @@
   font: 700 13px/1.4 var(--mono);
   text-align: center;
 }
-.rc-state,
-.rc-queue {
+.rc-state {
   position: absolute;
   display: inline-flex;
   align-items: center;
@@ -118,9 +117,7 @@
   animation: blink 1.2s steps(1) infinite;
 }
 .rc-queue {
-  right: 6px;
-  bottom: 6px;
-  color: var(--muted);
+  color: var(--a-ink);
 }
 .rc-body {
   display: grid;
@@ -186,6 +183,68 @@
   color: var(--faint);
   font: 500 11.5px/1 var(--mono);
   font-style: normal;
+}
+
+/* широкий экран: комнаты — колонкой справа от заголовка, чтобы не листать страницу.
+   Если комнат много, листается сама колонка */
+@media (min-width: 1100px) {
+  .home {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: center;
+    gap: 56px;
+    max-width: 1240px;
+    min-height: calc(100vh - var(--hdr));
+    min-height: calc(100svh - var(--hdr));
+    padding-bottom: 0;
+  }
+  .hero {
+    min-height: 0;
+  }
+  /* колонка уже экрана: «Смотрим YouTube» должно влезть в одну строку */
+  .hero-h {
+    font-size: clamp(40px, 6.4vw, 84px);
+  }
+  .rooms {
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 14px;
+    max-height: calc(100vh - var(--hdr) - 64px);
+    max-height: calc(100svh - var(--hdr) - 64px);
+  }
+  /* отступы — место под подпрыгивание карточки и полосу прокрутки */
+  .rooms-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin: -4px -10px -4px 0;
+    padding: 4px 10px 4px 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line3) transparent;
+  }
+  .rc {
+    grid-template-columns: 132px minmax(0, 1fr);
+    align-items: start;
+  }
+  .rc-tv {
+    font-size: 11px;
+  }
+  .rc-state {
+    left: 4px;
+    top: 4px;
+    height: 17px;
+    padding: 0 5px;
+    font-size: 9.5px;
+  }
+  .rc-body {
+    gap: 3px;
+    padding: 0 4px 0 0;
+  }
+  .rc-video {
+    font-size: 14px;
+  }
+  .rc-foot {
+    margin-top: 3px;
+  }
 }
 
 @media (max-width: 560px) {
