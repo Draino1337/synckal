@@ -82,8 +82,9 @@ export function Home() {
     const load = () => {
       if (document.hidden) return;
       fetch('/api/rooms')
-        .then((r) => r.json())
-        .then((d) => !dead && setRooms(d.rooms))
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        // ответ без массива (ошибка сервера, прокси) не затирает последний хороший список
+        .then((d) => !dead && setRooms((prev) => (Array.isArray(d?.rooms) ? d.rooms : (prev ?? []))))
         .catch(() => !dead && setRooms((prev) => prev ?? []));
     };
     load();

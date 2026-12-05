@@ -32,7 +32,8 @@ const clientIp = (req) => (process.env.RENDER_EXTERNAL_URL && req.headers['cf-co
 
 const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
-const clip = (s, n) => String(s ?? '').trim().slice(0, n);
+// не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем
+const clip = (s, n) => (typeof s === 'string' ? s : '').trim().slice(0, n);
 const roomCode = () => {
   const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
   let s = '';
@@ -43,7 +44,8 @@ const validRoom = (s) => typeof s === 'string' && /^[a-z0-9-]{3,32}$/.test(s);
 
 /** Достаёт id видео из любой формы ссылки YouTube или голого id. */
 export function parseVideoId(input) {
-  const s = String(input ?? '').trim();
+  if (typeof input !== 'string') return null;
+  const s = input.trim();
   if (/^[\w-]{11}$/.test(s)) return s;
   let u;
   try {
@@ -66,9 +68,9 @@ function parseStart(input) {
     const u = new URL(/^https?:\/\//i.test(input) ? input : 'https://' + input);
     const t = u.searchParams.get('t') ?? u.searchParams.get('start');
     if (!t) return 0;
-    if (/^\d+$/.test(t)) return Number(t);
-    const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
-    return m ? (Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0)) : 0;
+    const m = /^\d+$/.test(t) ? [t, 0, 0, t] : t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+    const sec = m ? Number(m[1] || 0) * 3600 + Number(m[2] || 0) * 60 + Number(m[3] || 0) : 0;
+    return Number.isFinite(sec) ? Math.min(sec, 24 * 3600) : 0; // «t=99999…» — не Infinity и не через сутки
   } catch {
     return 0;
   }
@@ -367,7 +369,9 @@ const handlers = {
     if (!addLimit(m.ip)) return room.send(m.ws, { t: 'error', text: 'Слишком много видео подряд — подожди пару секунд' });
     const meta = await videoMeta(videoId);
     if (!meta) return room.send(m.ws, { t: 'error', text: 'Видео недоступно или приватное' });
-    if (!rooms.has(room.id)) return;
+    // пока ждали oEmbed, комнату могли распустить, участника выгнать, права забрать, плейлист заполнить
+    if (rooms.get(room.id) !== room || !room.members.has(m.id) || !room.canControl(m.cid)) return;
+    if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
     const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, start: parseStart(d.url) };
     if (d.mode === 'now' || !room.player.videoId) {
       room.playItem(item);
@@ -592,9 +596,10 @@ function roomPreview(html, id) {
       ? `<meta property="og:image" content="https://i.ytimg.com/vi/${r.player.videoId}/hqdefault.jpg" /><meta name="twitter:card" content="summary_large_image" />`
       : '');
   return html
-    .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
-    .replace(/(<meta property="og:title" content=")[^"]*/, `$1${esc(title)}`)
-    .replace(/(<meta property="og:description" content=")[^"]*/, `$1${esc(desc)}`)
+    // замена функцией: «$10» в названии иначе читается как шаблон replace
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
+    .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + esc(title))
+    .replace(/(<meta property="og:description" content=")[^"]*/, (_, a) => a + esc(desc))
     .replace('</head>', tags + '</head>');
 }
 
@@ -602,6 +607,15 @@ const server = http.createServer((req, res) => {
   res.setHeader('x-content-type-options', 'nosniff');
   res.setHeader('strict-transport-security', 'max-age=31536000');
   res.setHeader('content-security-policy', CSP);
+  // синхронная ошибка (кривой URL вроде «//», \0 в пути для fs.stat) иначе роняет весь процесс
+  try {
+    handle(req, res);
+  } catch {
+    if (!res.headersSent) json(res, 400, { error: 'bad request' });
+  }
+});
+
+function handle(req, res) {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/new' && req.method === 'POST') return json(res, 200, { room: roomCode() });
   if (url.pathname === '/api/rooms') {
@@ -644,7 +658,7 @@ const server = http.createServer((req, res) => {
   } catch {
     return json(res, 400, { error: 'bad path' });
   }
-  if (!file.startsWith(DIST)) return json(res, 400, { error: 'bad path' });
+  if (!(file + path.sep).startsWith(DIST + path.sep)) return json(res, 400, { error: 'bad path' });
   fs.stat(file, (err, st) => {
     if (err || !st.isFile()) file = path.join(DIST, 'index.html');
     fs.readFile(file, (err2, data) => {
@@ -662,7 +676,7 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
   });
-});
+}
 
 // ───────── WebSocket ─────────
 
@@ -676,7 +690,10 @@ wss.on('connection', (ws, req) => {
   ws.on('error', () => {}); // битый или слишком большой кадр: ws закроет только это соединение, без обработчика падает весь процесс
   ws.on('pong', () => (ws.isAlive = true));
 
-  ws.on('message', async (raw) => {
+  // отклонённый промис слушателя без catch завершает процесс — со всеми комнатами
+  ws.on('message', (raw) => onMessage(raw).catch((e) => console.error('ws message', e)));
+
+  async function onMessage(raw) {
     let d;
     try {
       d = JSON.parse(raw.toString());
@@ -722,7 +739,7 @@ wss.on('connection', (ws, req) => {
         console.error('handler', d.t, e);
       }
     }
-  });
+  }
 
   ws.on('close', () => {
     if (!me) return;

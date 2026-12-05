@@ -191,6 +191,9 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
             }
             if (e.data === S.ENDED) {
               const s = P.current;
+              // запоздавший конец прошлого ролика: комната уже на новом, и до его конца далеко — не пропускаем
+              const d = e.target.getDuration();
+              if (d > 0 && expectedPos(s, serverNow()) < d - 5) return;
               if (s.playing && endedRev.current !== s.rev) {
                 endedRev.current = s.rev;
                 sendRef.current({ t: 'ended', rev: s.rev });
@@ -202,7 +205,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
           onAutoplayBlocked: () => setBlocked(true),
         },
       });
-    });
+    }, () => !dead && fail(-1));
     return () => {
       dead = true;
       yt.current?.destroy();

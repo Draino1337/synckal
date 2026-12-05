@@ -42,7 +42,7 @@ let ready: Promise<typeof YT> | null = null;
 
 export function loadYT(): Promise<typeof YT> {
   if (ready) return ready;
-  ready = new Promise((resolve) => {
+  const p = new Promise<typeof YT>((resolve, reject) => {
     if (window.YT?.Player) return resolve(window.YT);
     const prev = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
@@ -52,15 +52,25 @@ export function loadYT(): Promise<typeof YT> {
     const s = document.createElement('script');
     s.src = 'https://www.youtube.com/iframe_api';
     s.async = true;
+    // скрипт заблокирован или завис — отказ, а не вечное «Загружаем…»; следующий вход в комнату попробует заново
+    const fail = () => {
+      s.remove();
+      reject(new Error('YouTube API не загрузился'));
+    };
+    s.onerror = fail;
+    setTimeout(() => !window.YT?.Player && fail(), 20_000);
     document.head.appendChild(s);
   });
-  return ready;
+  ready = p;
+  p.catch(() => ready === p && (ready = null));
+  return p;
 }
 
 /** состояния плеера YouTube */
 export const S = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 } as const;
 
 export const YT_ERRORS: Record<number, string> = {
+  [-1]: 'Не удалось загрузить плеер YouTube — обнови страницу',
   2: 'Неверный id видео',
   5: 'Плеер не может воспроизвести это видео',
   100: 'Видео удалено или приватное',
