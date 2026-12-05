@@ -36,7 +36,6 @@ export interface RoomState {
   player: PlayerState;
   queue: QueueItem[];
   users: User[];
-  skip: { votes: number; need: number };
 }
 export interface ChatMsg {
   id: string;

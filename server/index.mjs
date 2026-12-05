@@ -225,7 +225,6 @@ class Room {
     this.player = { videoId: null, title: '', author: '', playing: false, pos: 0, at: now(), rate: 1, rev: 0, item: null };
     this.queue = [];
     this.chat = [];
-    this.skipVotes = new Set();
     this.emptySince = now();
     this.colorIdx = 0;
     this.adds = Promise.resolve(); // добавления применяются в порядке получения, а не ответов oEmbed
@@ -264,7 +263,6 @@ class Room {
     Object.assign(this.player, patch, { pos: Math.max(0, pos), at: now(), rev: this.player.rev + 1 });
   }
   playItem(item, startAt = 0) {
-    this.skipVotes.clear();
     if (!item) {
       this.setPlayer({ videoId: null, title: '', author: '', item: null, playing: false, pos: 0 });
       return;
@@ -299,12 +297,7 @@ class Room {
       player: this.player,
       queue: this.queue,
       users,
-      skip: { votes: this.skipVotes.size, need: this.skipNeed() },
     };
-  }
-  skipNeed() {
-    const n = new Set([...this.members.values()].map((m) => m.cid)).size;
-    return Math.floor(n / 2) + 1;
   }
 
   send(ws, msg) {
@@ -435,24 +428,15 @@ const handlers = {
     room.sync();
   },
   skip(room, m) {
+    if (!room.canControl(m.cid)) return deny(m);
     if (!room.player.videoId) return;
-    if (room.canControl(m.cid)) {
-      room.say(`${m.name} пропускает видео`);
-      room.next();
-      return room.sync();
-    }
-    // без прав — голос за пропуск
-    if (room.skipVotes.has(m.cid)) return;
-    room.skipVotes.add(m.cid);
-    if (room.skipVotes.size >= room.skipNeed()) {
-      room.say('Большинство проголосовало — видео пропущено');
-      room.next();
-    } else room.say(`${m.name} голосует за пропуск (${room.skipVotes.size}/${room.skipNeed()})`);
+    room.say(`${m.name} пропускает видео`);
+    room.next();
     room.sync();
   },
   ended(room, m, d) {
     // первый, у кого видео закончилось, переключает; остальные «ended» по тому же rev игнорируются.
-    // В закрытой комнате слушаем только ведущего и модераторов, иначе это пропуск в обход голосования
+    // В закрытой комнате слушаем только ведущего и модераторов, иначе это пропуск без прав
     if (!room.canControl(m.cid)) return;
     if (d.rev !== room.player.rev || !room.player.videoId) return;
     room.next();
@@ -761,10 +745,7 @@ wss.on('connection', (ws, req) => {
     const room = me.room;
     if (!room.members.delete(me.id)) return; // комнату распустили — участников уже нет
     const stillHere = [...room.members.values()].some((x) => x.cid === me.cid);
-    if (!stillHere) {
-      room.skipVotes.delete(me.cid);
-      room.say(`${me.name} выходит`);
-    }
+    if (!stillHere) room.say(`${me.name} выходит`);
     if (room.members.size === 0) {
       room.emptySince = now();
       // никого нет — ставим на паузу, чтобы вернувшиеся продолжили с того же места

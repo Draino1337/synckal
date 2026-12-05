@@ -7,12 +7,11 @@ import { Icon } from './Icon.tsx';
 interface AddProps {
   canControl: boolean;
   playing: boolean; // что-то включено — есть что пропускать
-  skip: { votes: number; need: number };
   send: (m: Record<string, unknown>) => void;
 }
 
 /** Поле для ссылки над плеером: в очередь (ничего не играет — сразу включится) и «Скип» текущего видео. */
-export function QueueAdd({ canControl, playing, skip, send }: AddProps) {
+export function QueueAdd({ canControl, playing, send }: AddProps) {
   const [url, setUrl] = useState('');
   const [bad, setBad] = useState(false); // ссылка не похожа на YouTube — поле не очищаем
 
@@ -49,14 +48,8 @@ export function QueueAdd({ canControl, playing, skip, send }: AddProps) {
         <button type="submit" className="btn btn-primary btn-sm" disabled={!canControl || !url.trim()}>
           <Icon name="plus" /> В очередь
         </button>
-        {/* у ведущего и модераторов — сразу следующее видео, у остальных — голос за пропуск */}
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Голосовать за пропуск'}>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing || !canControl} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Пропускать может ведущий'}>
           <Icon name="skip" /> Скип
-          {!canControl && skip.votes > 0 && (
-            <small>
-              {skip.votes}/{skip.need}
-            </small>
-          )}
         </button>
       </div>
     </form>

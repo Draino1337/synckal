@@ -128,7 +128,7 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
         </div>
       ) : (
         <p className="set-note">
-          {room.settings.open ? 'Управлять плеером и очередью могут все.' : 'Плеером и очередью управляют ведущий и модераторы. Остальные могут голосовать за пропуск.'}
+          {room.settings.open ? 'Управлять плеером и очередью могут все.' : 'Плеером и очередью управляют ведущий и модераторы.'}
         </p>
       )}
 

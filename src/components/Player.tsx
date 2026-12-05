@@ -11,7 +11,6 @@ interface Props {
   serverNow: () => number;
   canControl: boolean;
   send: (m: Record<string, unknown>) => void;
-  skip: { votes: number; need: number };
   notify: (text: string) => void;
   info: VideoInfo | null;
   sponsor: boolean; // комната пропускает рекламу — показываем вставки на дорожке
@@ -31,7 +30,7 @@ const DRIFT_PAUSED = 0.15; // на паузе перемотка ничего н
  * и не путалось с подстройкой. Раз в 250 мс сверяем плеер с состоянием комнаты:
  * то ли видео, играет/пауза, скорость, позиция (с поправкой на серверные часы).
  */
-export function Player({ player, serverNow, canControl, send, skip, notify, info, sponsor, onDur }: Props) {
+export function Player({ player, serverNow, canControl, send, notify, info, sponsor, onDur }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -567,7 +566,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
         {has && error !== null && (
           <div className="pl-msg">
             <b>{YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>
-            <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip' })}>
+            <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip' })} disabled={!canControl}>
               <Icon name="skip" /> Пропустить
             </button>
           </div>
@@ -623,16 +622,11 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
           <button
             className="pl-btn"
             onClick={() => send({ t: 'skip' })}
-            disabled={!has}
-            title={canControl ? 'Следующее видео' : 'Голосовать за пропуск'}
+            disabled={!has || !canControl}
+            title={canControl ? 'Следующее видео' : 'Нет прав'}
             aria-label="Пропустить"
           >
             <Icon name="next" size={18} />
-            {!canControl && skip.votes > 0 && (
-              <small>
-                {skip.votes}/{skip.need}
-              </small>
-            )}
           </button>
           <div className="pl-vol">
             <button className="pl-btn" onClick={toggleMute} aria-label={muted || vol === 0 ? 'Включить звук' : 'Выключить звук'} title="M">
