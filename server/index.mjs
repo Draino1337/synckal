@@ -199,6 +199,14 @@ function videoInfo(id) {
   return data;
 }
 
+// клиент не читает, а мы шлём: очередь отправки росла бы без предела в общей памяти. Отключаем — он переподключится
+const BUFFER_MAX = 4 * 1024 * 1024;
+function sendRaw(ws, data) {
+  if (ws.readyState !== 1) return;
+  if (ws.bufferedAmount > BUFFER_MAX) return ws.terminate();
+  ws.send(data);
+}
+
 class Room {
   constructor(id) {
     this.id = id;
@@ -220,6 +228,7 @@ class Room {
     this.skipVotes = new Set();
     this.emptySince = now();
     this.colorIdx = 0;
+    this.adds = Promise.resolve(); // добавления применяются в порядке получения, а не ответов oEmbed
   }
 
   /** ведущий среди подключённых: настоящий, если он тут, иначе самый давний участник */
@@ -299,11 +308,11 @@ class Room {
   }
 
   send(ws, msg) {
-    if (ws.readyState === 1) ws.send(JSON.stringify(msg));
+    sendRaw(ws, JSON.stringify(msg));
   }
   broadcast(msg) {
     const data = JSON.stringify(msg);
-    for (const m of this.members.values()) if (m.ws.readyState === 1) m.ws.send(data);
+    for (const m of this.members.values()) sendRaw(m.ws, data);
   }
   sync() {
     this.broadcast({ t: 'room', room: this.snapshot(), now: now() });
@@ -367,7 +376,11 @@ const handlers = {
     if (!videoId) return room.send(m.ws, { t: 'error', text: 'Не похоже на ссылку YouTube' });
     if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
     if (!addLimit(m.ip)) return room.send(m.ws, { t: 'error', text: 'Слишком много видео подряд — подожди пару секунд' });
-    const meta = await videoMeta(videoId);
+    // запросы к oEmbed идут параллельно, а результат ждёт своей очереди за предыдущими добавлениями
+    const metaP = videoMeta(videoId);
+    const turn = room.adds.then(() => metaP);
+    room.adds = turn.then(() => {}, () => {});
+    const meta = await turn;
     if (!meta) return room.send(m.ws, { t: 'error', text: 'Видео недоступно или приватное' });
     // пока ждали oEmbed, комнату могли распустить, участника выгнать, права забрать, плейлист заполнить
     if (rooms.get(room.id) !== room || !room.members.has(m.id) || !room.canControl(m.cid)) return;
@@ -731,6 +744,8 @@ wss.on('connection', (ws, req) => {
     // повтор действия плеера, на которое клиент не дождался ответа: применяем, только если комната с тех пор
     // не менялась. Иначе первое сообщение уже дошло (потерялся ответ) или его перебило чужое действие
     if (d.base !== undefined && d.base !== me.room.player.rev) return;
+    // действие плеера относится к ролику, который тогда играл: запоздавшая перемотка не двигает следующий
+    if (d.item !== undefined && d.item !== me.room.player.item) return;
     const h = Object.hasOwn(handlers, d.t) ? handlers[d.t] : null;
     if (h) {
       try {

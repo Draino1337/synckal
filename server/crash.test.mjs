@@ -29,6 +29,12 @@ test('кривой ввод не роняет сервер', async (t) => {
   const welcome = await new Promise((r) => ws.on('message', (m) => JSON.parse(m).t === 'welcome' && r(JSON.parse(m))));
   assert.equal(welcome.room.users[0].name, 'Гость');
   ws.send(JSON.stringify({ t: 'add', url: { toString: null } }));
+
+  // перемотка, отправленная для другого ролика, не применяется; для текущего — применяется
+  const pos = new Promise((r) => ws.on('message', (m) => JSON.parse(m).t === 'room' && JSON.parse(m).room.player.pos > 0 && r(JSON.parse(m).room.player.pos)));
+  ws.send(JSON.stringify({ t: 'seek', pos: 123, item: 'old-item' }));
+  ws.send(JSON.stringify({ t: 'seek', pos: 7, item: null }));
+  assert.equal(await pos, 7);
   ws.close();
 
   assert.equal(srv.exitCode, null);

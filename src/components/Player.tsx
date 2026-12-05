@@ -194,7 +194,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
               // запоздавший конец прошлого ролика: комната уже на новом, и до его конца далеко — не пропускаем
               const d = e.target.getDuration();
               if (d > 0 && expectedPos(s, serverNow()) < d - 5) return;
-              if (s.playing && endedRev.current !== s.rev) {
+              if (s.playing && canRef.current && endedRev.current !== s.rev) {
                 endedRev.current = s.rev;
                 sendRef.current({ t: 'ended', rev: s.rev });
               }
@@ -254,7 +254,8 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
     if (s.playing) {
       // время ролика вышло, а «ended» не пришёл (вкладка была в фоне) — сообщаем сами
       if (d > 0 && want > d + 2) {
-        if (endedRev.current !== s.rev) {
+        // без прав сервер «ended» отклонит — не помечаем отправленным: получив корону, сообщим сами
+        if (canRef.current && endedRev.current !== s.rev) {
           endedRev.current = s.rev;
           sendRef.current({ t: 'ended', rev: s.rev });
         }
@@ -426,7 +427,7 @@ export function Player({ player, serverNow, canControl, send, skip, notify, info
     const s = P.current;
     const now = serverNow();
     const next = { ...s, pos: expectedPos(s, now), ...patch, at: now };
-    const m = { ...msg, at: now }; // когда нажали: сервер сдвинет позицию на время, пока сообщение шло
+    const m = { ...msg, at: now, item: s.item }; // когда нажали: сервер сдвинет позицию на время, пока сообщение шло
     // через 45 с без ответа сдаёмся: молча умершее соединение к этому времени уже заменилось бы новым (до 20 с)
     optimistic.current = { base: player.rev, s: next, msg: m, sent: Date.now(), until: Date.now() + 45_000 };
     P.current = next;
