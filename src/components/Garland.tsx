@@ -1,19 +1,22 @@
 import { useEffect, useRef } from 'react';
 
 /* Новогодняя гирлянда под шапкой (WINTER в util.ts). Холст в css-пикселях, браузер увеличивает его без сглаживания.
-   Провод-косичка провисает между крючками, в каждой ложбинке висит пиксельная лампочка: цоколь с бликом,
-   стекло с раскалённой серединкой и цветной ореол, который смешивается с соседними.
+   Провод-косичка идёт вдоль края шапки, прихвачен скобками и чуть провисает между ними. Лампочки свисают
+   на хвостиках разной длины: цоколь с бликом, стекло с раскалённой серединкой и цветной ореол, который смешивается с соседними.
    При загрузке лампочки загораются по очереди слева направо, потом гирлянда сама перебирает режимы,
    как настоящий контроллер: ровный свет, бегущие огни, волна, мерцание, перемигивание через одну, перелив цветов.
    Лампочки слегка покачиваются на ветерке, а если провести мышью у нижнего края шапки — раскачиваются.
    «Уменьшить движение» — просто горят. */
 
 const H = 30; // высота холста: провод, лампочки и ореол под ними
-const S = 40; // шаг крючков; лампочка — в середине пролёта
+const S = 40; // шаг скобок; лампочек в пролёте две
+const WY = 2; // высота провода у скобки
+const LEAD = 7; // самый длинный хвостик лампочки
 const R = 13; // радиус ореола
 const COLORS = ['#ff5a6a', '#ffc54a', '#7ee36a', '#5fd4f5', '#b8a7f0', '#ff7ab8'];
 const WIRE = ['#2b4033', '#4d6e55']; // две пряди косички
-const HOOK = '#6b6a78';
+const STAPLE = '#8a889b';
+const STAPLE_LO = '#55545f';
 const SOCKET = '#4a4955';
 const SOCKET_HI = '#8a889b';
 const IGNITE = 1.4; // с — за сколько загорается вся гирлянда
@@ -39,8 +42,10 @@ const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi 
 const PAL = COLORS.map((c) => ({ lit: c, dim: mix(c, '#141319', 0.72), hot: mix(c, '#ffffff', 0.6) }));
 
 interface Bulb {
-  x: number; // низ провисания, на котором висит
+  x: number; // точка на проводе, где висит
   y: number;
+  len: number; // длина хвостика, px
+  k: number; // жёсткость: на длинном хвостике качается медленнее
   c: number; // номер цвета
   ph: number;
   b: number; // яркость 0…1
@@ -87,19 +92,26 @@ export function Garland() {
       bulbs = [];
       // узор отсчитывается от середины экрана — на любой ширине симметричен
       const x0 = Math.round((w / 2) % S) - S;
-      for (let j = 0, xh = x0; xh < w + S; j++, xh += S) {
-        const sag = 6 + Math.round(rnd(j) * 2);
-        let py = 0;
-        for (let x = xh; x < xh + S; x++) {
-          const u = (x - xh - S / 2) / (S / 2);
-          const y = Math.round(sag * (1 - u * u));
-          wx.fillStyle = WIRE[(x >> 1) & 1];
-          wx.fillRect(x, Math.min(y, py), 1, Math.abs(y - py) + 1);
-          py = y;
-        }
-        wx.fillStyle = HOOK;
-        wx.fillRect(xh - 1, 0, 3, 2);
-        bulbs.push({ x: xh + S / 2, y: sag, c: j % COLORS.length, ph: rnd(j + 99) * 6.28, b: still ? 0.9 : 0, dx: 0, v: 0, spark: 0 });
+      // между скобками провод чуть провисает: sin² — у скобки без излома
+      const wireY = (x: number) => WY + Math.round(1.6 * Math.sin((Math.PI * (x - x0)) / S) ** 2);
+      let py = wireY(x0);
+      for (let x = x0; x < w + S; x++) {
+        const y = wireY(x);
+        wx.fillStyle = WIRE[(x >> 1) & 1];
+        wx.fillRect(x, Math.min(y, py), 1, Math.abs(y - py) + 1);
+        py = y;
+      }
+      for (let j = 0, x = x0 + S / 4; x < w + S; j++, x += S / 2) {
+        const len = 1 + Math.round(rnd(j + 7) * (LEAD - 1));
+        bulbs.push({ x, y: wireY(x), len, k: (K * 3) / (len + 2), c: j % COLORS.length, ph: rnd(j + 99) * 6.28, b: still ? 0.9 : 0, dx: 0, v: 0, spark: 0 });
+      }
+      // скобки поверх провода: перекладина и две ножки по бокам
+      for (let x = x0; x < w + S; x += S) {
+        wx.fillStyle = STAPLE;
+        wx.fillRect(x - 1, WY - 1, 3, 1);
+        wx.fillStyle = STAPLE_LO;
+        wx.fillRect(x - 1, WY, 1, 2);
+        wx.fillRect(x + 1, WY, 1, 2);
       }
     };
 
@@ -137,7 +149,7 @@ export function Garland() {
         // пружина с затуханием и ветерок, бегущий вдоль провода; мелкими шагами, чтобы не разболталась на редких кадрах
         const wind = K * 0.6 * Math.sin(el * 0.9 - L.x * 0.02) * gust;
         for (let n = Math.ceil(dt * 60), h = dt / n; n > 0; n--) {
-          L.v += (-K * L.dx - DAMP * L.v + wind) * h;
+          L.v += (-L.k * L.dx - DAMP * L.v + wind) * h;
           L.dx = clamp(L.dx + L.v * h, -6, 6);
         }
       }
@@ -153,19 +165,21 @@ export function Garland() {
       for (const L of bulbs) {
         if (L.b < 0.02) continue;
         ctx.globalAlpha = L.b;
-        ctx.drawImage(glows[(L.c + shift) % COLORS.length], L.x + Math.round(L.dx) - R, L.y + 7 - R);
+        ctx.drawImage(glows[(L.c + shift) % COLORS.length], L.x + Math.round(L.dx) - R, L.y + L.len + 6 - R);
       }
       ctx.globalCompositeOperation = 'source-over';
       for (const L of bulbs) {
         const p = PAL[(L.c + shift) % COLORS.length];
         const d = Math.round(L.dx);
         const cx = L.x + d;
-        const top = L.y + 2;
+        const top = L.y + L.len + 1;
         const gy = top + 3;
         ctx.globalAlpha = 1;
-        // проводок от провода к цоколю
-        ctx.fillStyle = WIRE[0];
-        ctx.fillRect(L.x + Math.round(d / 2), L.y + 1, 1, 1);
+        // хвостик от провода к цоколю, отклоняется вместе с лампочкой
+        for (let i = 1; i <= L.len; i++) {
+          ctx.fillStyle = WIRE[i & 1];
+          ctx.fillRect(L.x + Math.round((d * i) / (L.len + 1)), L.y + i, 1, 1);
+        }
         ctx.fillStyle = SOCKET;
         ctx.fillRect(cx - 1, top, 3, 3);
         ctx.fillStyle = SOCKET_HI;
