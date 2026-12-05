@@ -154,7 +154,7 @@ export function Room({ id }: { id: string }) {
           <div className="room-play">
             <QueueAdd canControl={canControl} playing={!!room.player.videoId} send={send} />
             <div className="room-stage">
-              <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} sponsor={room.settings.sponsor} onDur={setDur} />
+              <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
             <div className="now-row">

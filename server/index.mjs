@@ -218,8 +218,8 @@ class Room {
     this.mods = new Set(); // cid модераторов
     this.banned = new Set(); // cid выгнанных: обратно не пускаем
     this.joinOrder = new Map(); // cid → когда впервые зашёл (для передачи короны)
-    // listed — видна в списке на главной; sponsor — пропускать рекламные вставки (SponsorBlock)
-    this.settings = { open: true, listed: true, title: '', sponsor: true };
+    // listed — видна в списке на главной; рекламные вставки (SponsorBlock) пропускаются всегда
+    this.settings = { open: true, listed: true, title: '' };
     this.sponsor = null; // { id, segs } — вставки текущего видео, segs = null, пока грузятся
     this.sbTimer = 0;
     this.player = { videoId: null, title: '', author: '', playing: false, pos: 0, at: now(), rate: 1, rev: 0, item: null };
@@ -319,7 +319,7 @@ class Room {
   armSponsor() {
     clearTimeout(this.sbTimer);
     const p = this.player;
-    if (!this.settings.sponsor || !p.videoId || !p.playing) return;
+    if (!p.videoId || !p.playing) return;
     if (this.sponsor?.id !== p.videoId) {
       const id = p.videoId;
       this.sponsor = { id, segs: null };
@@ -490,7 +490,6 @@ const handlers = {
     if (room.role(m.cid) !== 'leader') return deny(m);
     if (typeof d.open === 'boolean') room.settings.open = d.open;
     if (typeof d.listed === 'boolean') room.settings.listed = d.listed;
-    if (typeof d.sponsor === 'boolean') room.settings.sponsor = d.sponsor;
     if (typeof d.title === 'string') room.settings.title = clip(d.title, 48);
     room.sync();
   },

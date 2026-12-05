@@ -13,7 +13,6 @@ interface Props {
   send: (m: Record<string, unknown>) => void;
   notify: (text: string) => void;
   info: VideoInfo | null;
-  sponsor: boolean; // комната пропускает рекламу — показываем вставки на дорожке
   onDur?: (d: number) => void; // длина видео наружу — для карточки «сейчас» в очереди
 }
 
@@ -30,7 +29,7 @@ const DRIFT_PAUSED = 0.15; // на паузе перемотка ничего н
  * и не путалось с подстройкой. Раз в 250 мс сверяем плеер с состоянием комнаты:
  * то ли видео, играет/пауза, скорость, позиция (с поправкой на серверные часы).
  */
-export function Player({ player, serverNow, canControl, send, notify, info, sponsor, onDur }: Props) {
+export function Player({ player, serverNow, canControl, send, notify, info, onDur }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -54,8 +53,8 @@ export function Player({ player, serverNow, canControl, send, notify, info, spon
   P.current = pick();
   const sendRef = useRef(send);
   sendRef.current = send;
-  const adsRef = useRef<[number, number][]>([]); // рекламные вставки, если комната их пропускает
-  adsRef.current = sponsor ? (info?.sponsor ?? []) : [];
+  const adsRef = useRef<[number, number][]>([]); // рекламные вставки — их всегда пропускаем
+  adsRef.current = info?.sponsor ?? [];
 
   const loaded = useRef<string | null>(null); // какое видео сейчас в плеере
   const cuedAt = useRef(0); // с какой секунды «заряжено» видео на паузе
@@ -593,7 +592,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, spon
           onPointerMove={(e) => setHoverX(e.clientX - e.currentTarget.getBoundingClientRect().left)}
           onPointerLeave={() => setHoverX(null)}
         >
-          {has && dur > 0 && sponsor && info?.sponsor?.map(([a, b]) => <i key={a} className="pl-sb" style={{ left: `${(a / dur) * 100}%`, width: `${((Math.min(b, dur) - a) / dur) * 100}%` }} />)}
+          {has && dur > 0 && info?.sponsor?.map(([a, b]) => <i key={a} className="pl-sb" style={{ left: `${(a / dur) * 100}%`, width: `${((Math.min(b, dur) - a) / dur) * 100}%` }} />)}
           {has && dur > 0 && info?.chapters.map((c) => c.t > 0 && c.t < dur && <i key={c.t} className="pl-chap" style={{ left: `${(c.t / dur) * 100}%` }} />)}
           {has && dur > 0 && (hoverX !== null || dragging) && (
             <SeekPreview width={seekEl.current?.clientWidth ?? 0} x={hoverX} t={dragging ? scrub : null} dur={dur} info={info} />

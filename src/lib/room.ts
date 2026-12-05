@@ -32,7 +32,7 @@ export interface User {
 }
 export interface RoomState {
   id: string;
-  settings: { open: boolean; listed: boolean; title: string; sponsor: boolean };
+  settings: { open: boolean; listed: boolean; title: string };
   player: PlayerState;
   queue: QueueItem[];
   users: User[];
