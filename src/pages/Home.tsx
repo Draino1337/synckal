@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { go, link } from '../router.ts';
 import { roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
+import { Den, type Channel } from '../components/Den.tsx';
 import type { Role } from '../lib/room.ts';
 
 interface ListedRoom {
@@ -69,6 +70,11 @@ export function Home() {
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const room = roomFromInput(code);
   const bad = code.trim() !== '' && !room;
+  // комнаты — каналы телевизора в сцене справа
+  const channels = useMemo<Channel[] | null>(
+    () => rooms?.map((r) => ({ id: r.id, title: r.title, video: r.video, videoId: r.videoId, playing: r.playing, people: r.users.length })) ?? null,
+    [rooms],
+  );
 
   // список комнат обновляется раз в 5 секунд, пока вкладка видна
   useEffect(() => {
@@ -106,41 +112,44 @@ export function Home() {
   return (
     <div className="wrap home">
       <section className="hero">
-        <h1 className="hero-h">
-          Смотрим YouTube
-          <br />
-          <span className="glitch dither" data-text="вместе">
-            <span aria-hidden="true">вместе</span>
-            <span className="sr-only">вместе</span>
-          </span>
-          <i className="caret" aria-hidden="true" />
-        </h1>
+        <div className="hero-text">
+          <h1 className="hero-h">
+            Смотрим YouTube
+            <br />
+            <span className="glitch dither" data-text="вместе">
+              <span aria-hidden="true">вместе</span>
+              <span className="sr-only">вместе</span>
+            </span>
+            <i className="caret" aria-hidden="true" />
+          </h1>
 
-        <div className="hero-cta">
-          <button className="btn btn-primary" onClick={create} disabled={busy}>
-            <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
-          </button>
-          <form
-            className="join"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (room) go(`/r/${room}`);
-            }}
-          >
-            <label className="q-field px px-well">
-              <Icon name="link" />
-              <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Код или ссылка комнаты" aria-label="Код или ссылка комнаты" aria-invalid={bad} />
-            </label>
-            <button className="btn btn-ghost btn-sm" disabled={!room}>
-              Войти <Icon name="arrow" size={14} />
+          <div className="hero-cta">
+            <button className="btn btn-primary" onClick={create} disabled={busy}>
+              <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
             </button>
-          </form>
+            <form
+              className="join"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (room) go(`/r/${room}`);
+              }}
+            >
+              <label className="q-field px px-well">
+                <Icon name="link" />
+                <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Код или ссылка комнаты" aria-label="Код или ссылка комнаты" aria-invalid={bad} />
+              </label>
+              <button className="btn btn-ghost btn-sm" disabled={!room}>
+                Войти <Icon name="arrow" size={14} />
+              </button>
+            </form>
+          </div>
+          {err && (
+            <p className="home-err" role="alert">
+              {err}
+            </p>
+          )}
         </div>
-        {err && (
-          <p className="home-err" role="alert">
-            {err}
-          </p>
-        )}
+        <Den channels={channels} />
       </section>
 
       <section className="rooms" aria-labelledby="rooms-h">

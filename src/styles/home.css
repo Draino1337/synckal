@@ -1,5 +1,9 @@
 /* ───────── главная: заголовок с действиями и лента комнат под ними — одной группой на первом экране,
    чуть выше середины, чтобы ничего не листать ───────── */
+/* главная шире остальных страниц: справа от заголовка стоит сцена с телевизором */
+.wrap.home {
+  max-width: 1240px;
+}
 .home {
   display: flex;
   flex-direction: column;
@@ -10,14 +14,21 @@
   padding-top: 24px;
   padding-bottom: max(24px, 6vh);
 }
+/* слева заголовок и кнопки, справа — сцена с телевизором, диваном и котом (Den.tsx) */
 .hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 24px 40px;
+}
+.hero-text {
   display: grid;
   justify-items: start;
   gap: 36px;
 }
-/* на невысоком экране заголовок мельче, чтобы лента комнат влезла целиком */
+/* на невысоком экране заголовок мельче, чтобы лента комнат влезла целиком; рядом со сценой — и на узком */
 .hero-h {
-  font-size: clamp(40px, min(7.4vw, 10.5vh), 84px);
+  font-size: clamp(40px, min(4.8vw, 10.5vh), 72px);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.045em;
@@ -209,7 +220,7 @@
     padding-top: 16px;
     padding-bottom: 16px;
   }
-  .hero {
+  .hero-text {
     gap: 28px;
   }
 }
@@ -227,5 +238,51 @@
   .join .q-field {
     flex: 1;
     width: auto;
+  }
+}
+
+/* ───────── сцена: холст и прозрачные кнопки поверх экрана, ручки и кота ───────── */
+/* высота — сколько остаётся от экрана над лентой комнат; по ней Den.tsx выбирает размер символов */
+.den {
+  width: 520px;
+  min-width: 0;
+  max-height: clamp(180px, calc(100svh - 480px), 360px);
+}
+@media (max-height: 760px) {
+  .den {
+    max-height: clamp(180px, calc(100svh - 432px), 360px);
+  }
+}
+.den-in {
+  position: relative;
+  width: fit-content;
+  margin: 0 auto;
+}
+.den-cv {
+  display: block;
+  image-rendering: pixelated;
+}
+.den-hit {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.den-hit:focus-visible {
+  outline: 2px solid var(--a);
+  outline-offset: 2px;
+}
+@media (max-width: 1080px) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hero-h {
+    font-size: clamp(40px, min(7.4vw, 10.5vh), 84px);
+  }
+  .den {
+    order: -1;
+    width: 100%;
+    max-height: none;
   }
 }
