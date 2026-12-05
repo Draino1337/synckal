@@ -749,6 +749,11 @@ a.pl-btn {
 .q-modes .btn-primary {
   --off: 4px;
 }
+/* «Скип» рядом с «В очередь» — с такой же ступенькой-тенью, иначе он выглядит меньше */
+.q-modes .btn-ghost {
+  margin: 0 4px 4px 0;
+  filter: drop-shadow(4px 4px 0 var(--line2));
+}
 .q-tool {
   display: inline-flex;
   align-items: center;
