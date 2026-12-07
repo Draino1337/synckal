@@ -28,6 +28,7 @@ const P: Record<string, ReactNode> = {
   skip: <path d="M1 2h2v1h1v1h1v1h1v1h1V2h2v1h1v1h1v1h1v1h1V2h2v12h-2v-4h-1v1h-1v1h-1v1H9v1H7v-4H6v1H5v1H4v1H3v1H1z" />,
   // логотип-«экранчик» с треугольником, как у кнопки YouTube
   yt: <path d="M2 3h12v1h1v8h-1v1H2v-1H1V4h1zM6 5v6h1v-1h2V9h1V7H9V6H7V5z" fillRule="evenodd" />,
+  smile: <path d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2zM5 5h2v2H5zM9 5h2v2H9zM4 9h2v1h4V9h2v1h-1v1h-1v1H6v-1H5v-1H4z" fillRule="evenodd" />,
   tv:<path d="M4 1h1v1h1v1h4V2h1V1h1v1h-1v1h3v1h1v9h-1v1H2v-1H1V4h1V3h3V2H4zM3 5v7h10V5z" />,
 };
 

@@ -13,6 +13,7 @@ interface Props {
 
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
 const GROUP_MS = 5 * 60_000; // сообщения одного человека подряд в пределах 5 минут — под одной шапкой
+const EMOJI = [...'😀😂🤣😊😍🥰😘😎🤔😏🙄😬😴😭😱😡🤯🥳🤡💀👍👎👏🙌🙏👀🔥💯✨🎉🍿🎬'];
 
 /** текст с кликабельными ссылками */
 function Text({ text }: { text: string }) {
@@ -36,11 +37,39 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // прокручен ли чат до конца — тогда новые сообщения его прокручивают
+  const [emo, setEmo] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [chat, on]);
+
+  useEffect(() => {
+    if (!emo) return;
+    const away = (e: PointerEvent) => !form.current?.contains(e.target as Node) && setEmo(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setEmo(false);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [emo]);
+
+  /** смайлик — туда, где стоит курсор; панель не закрываем, чтобы можно было набрать несколько */
+  const addEmoji = (e: string) => {
+    const el = input.current;
+    if (!el || text.length + e.length > 500) return;
+    const a = el.selectionStart ?? text.length;
+    const b = el.selectionEnd ?? text.length;
+    setText(text.slice(0, a) + e + text.slice(b));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(a + e.length, a + e.length);
+    });
+  };
 
   return (
     <div className="chat">
@@ -52,12 +81,6 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {chat.length === 0 && (
-          <div className="feed-empty">
-            <pre aria-hidden="true">{' /\\_/\\\n( -.- )\n > ^ <'}</pre>
-            <p>Здесь пока тихо. Напиши что-нибудь!</p>
-          </div>
-        )}
         {chat.map((m, i) => {
           if (m.play)
             return (
@@ -110,8 +133,16 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
             </div>
           );
         })}
+        {/* одни «заходит в комнату» — тоже тишина: кот занимает место под ними */}
+        {chat.every((m) => m.sys) && (
+          <div className="feed-empty">
+            <pre aria-hidden="true">{' /\\_/\\\n( -.- )\n > ^ <'}</pre>
+            <p>Здесь пока тихо. Напиши что-нибудь!</p>
+          </div>
+        )}
       </div>
       <form
+        ref={form}
         className="chat-form q-field px px-well"
         onSubmit={(e) => {
           e.preventDefault();
@@ -119,10 +150,31 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
           if (!t) return;
           send({ t: 'chat', text: t });
           setText('');
+          setEmo(false);
           stick.current = true;
         }}
       >
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение…" maxLength={500} aria-label="Сообщение в чат" />
+        <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение…" maxLength={500} aria-label="Сообщение в чат" />
+        <button
+          className={emo ? 'chat-emo-btn is-open' : 'chat-emo-btn'}
+          type="button"
+          onClick={() => setEmo((v) => !v)}
+          aria-label="Смайлики"
+          aria-expanded={emo}
+          title="Смайлики"
+        >
+          <Icon name="smile" size={16} />
+        </button>
+        {emo && (
+          <div className="chat-emo px px-raised" role="group" aria-label="Смайлики">
+            {EMOJI.map((e) => (
+              // mousedown не забирает фокус у поля — на телефоне клавиатура не прячется
+              <button key={e} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => addEmoji(e)} aria-label={e}>
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
         <button className="chat-send" type="submit" aria-label="Отправить" disabled={!text.trim()}>
           <Icon name="arrow" size={14} />
         </button>

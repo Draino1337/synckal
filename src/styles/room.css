@@ -1151,28 +1151,41 @@ button.q-thumb:focus-visible svg {
   font: 12px/1.15 var(--mono);
 }
 .chat-list {
-  display: grid;
-  align-content: start;
-  gap: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 6px;
+  padding: 2px 6px 4px 0;
   scrollbar-width: thin;
   scrollbar-color: var(--line3) transparent;
 }
-.chat-list:has(> .feed-empty) {
-  align-content: center;
-}
-/* сообщения одного человека подряд — под одной шапкой: квадрат с буквой, ник, время справа */
+/* все сообщения — пиксельные плашки: чужие слева графитовые, свои справа лавандовые.
+   Сообщения одного человека подряд — под одной шапкой: квадрат с буквой, ник, время */
 .msg {
-  padding-left: 28px;
+  display: grid;
+  justify-items: start;
+  padding: 0 24px 0 30px;
   font-size: 14px;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  animation: msg-in 0.18s steps(3) both;
+}
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg,
+  .chat-emo {
+    animation: none;
+  }
 }
 .msg.is-head {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .chat-list > :first-child {
   margin-top: 0;
@@ -1181,15 +1194,16 @@ button.q-thumb:focus-visible svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 0 2px -28px;
+  max-width: 100%;
+  margin: 0 0 4px -30px;
   min-width: 0;
 }
 .msg-ava {
   display: grid;
   flex: none;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   color: var(--bg);
   font: 800 11px/1 var(--mono);
   font-style: normal;
@@ -1203,57 +1217,50 @@ button.q-thumb:focus-visible svg {
 }
 .msg-head time {
   flex: none;
-  margin-left: auto;
   color: var(--faint);
   font: 500 11px/1 var(--mono);
 }
 .msg-text {
   margin: 0;
+  padding: 6px 11px;
+  background: var(--surf2);
   color: var(--ink);
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
 }
 .msg a {
   color: var(--a-ink);
 }
-/* свои — справа на лавандовой плашке */
 .msg.is-me {
-  display: grid;
   justify-items: end;
-  padding-left: 40px;
+  padding: 0 0 0 48px;
 }
 .msg.is-me .msg-head {
-  margin: 0 0 3px;
+  margin: 0 0 4px;
 }
 .msg.is-me .msg-text {
-  padding: 5px 10px;
   background: var(--a-f);
   color: var(--a-ink);
-  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
 }
 .msg.is-me a {
   color: #fff;
 }
-/* системное — по центру между чёрточками */
+/* системное — тихая строчка по центру; несколько подряд жмутся друг к другу */
 .msg-sys {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--faint);
-  font: 500 11.5px/1.4 var(--mono);
+  font: 500 11px/1.4 var(--mono);
   text-align: center;
 }
 .msg-sys + .msg-sys {
-  margin-top: 2px;
-}
-.msg-sys::before,
-.msg-sys::after {
-  content: '';
-  flex: 1 0 14px;
-  height: 1px;
-  background: var(--line2);
+  margin-top: 0;
 }
 .msg-sys span {
-  max-width: 82%;
+  display: inline-block;
+  max-width: 90%;
+}
+.msg-sys span::before {
+  content: '› ';
+  color: var(--a-deep);
 }
 /* «включает» — карточка с обложкой */
 .msg-play {
@@ -1308,15 +1315,16 @@ button.q-thumb:focus-visible svg {
 }
 /* поле и кнопка — в одном колодце */
 .chat-form.q-field {
+  height: 46px;
   flex: none;
-  padding-right: 4px;
+  padding-right: 5px;
 }
 .chat-send {
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border: 0;
   background: var(--a);
   color: var(--bg);
@@ -1329,6 +1337,47 @@ button.q-thumb:focus-visible svg {
   background: var(--surf2);
   color: var(--faint);
   cursor: default;
+}
+/* смайлики: кнопка в поле и панель над ним */
+.chat-emo-btn {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  background: none;
+  color: var(--dim);
+}
+.chat-emo-btn:hover,
+.chat-emo-btn.is-open {
+  color: var(--b);
+}
+.chat-emo {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(8, 34px);
+  gap: 2px;
+  padding: 8px;
+  animation: msg-in 0.15s steps(3) both;
+}
+.chat-emo button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: none;
+  font-size: 20px;
+  line-height: 1;
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+.chat-emo button:hover,
+.chat-emo button:focus-visible {
+  background: var(--a-f);
 }
 
 /* ───────── узкие экраны: колонка под плеером ───────── */
