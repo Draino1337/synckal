@@ -793,7 +793,7 @@ wss.on('connection', (ws, req) => {
     if (!room.members.delete(me.id)) return; // комнату распустили — участников уже нет
     const stillHere = [...room.members.values()].some((x) => x.cid === me.cid);
     // «выходит» — только если за 5 с не вернулся: перезагрузка и обрыв сети не засоряют чат
-    if (!stillHere && !room.leaving.has(me.cid)) {
+    if (!stillHere && !room.leaving.has(me.cid) && !room.banned.has(me.cid)) { // выгнанного уже проводили «выгоняет»
       const { cid, name } = me;
       room.leaving.set(cid, setTimeout(() => room.leaving.delete(cid) && rooms.get(room.id) === room && room.say(`${name} выходит`), 5000));
     }

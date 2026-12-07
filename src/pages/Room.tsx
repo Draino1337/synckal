@@ -56,13 +56,15 @@ export function Room({ id }: { id: string }) {
   const [toastOn, setToastOn] = useState(false);
   // чат и очередь — вкладки одной панели; пока открыта очередь, считаем непрочитанные сообщения
   const [tab, setTab] = useState<'chat' | 'queue'>('chat');
-  const [seen, setSeen] = useState(0);
+  const [seenTs, setSeenTs] = useState(0);
   const [dur, setDur] = useState(0); // длина видео — её знает только плеер, нужна карточке «сейчас» в очереди
-  const said = chat.filter((m) => !m.sys).length;
+  // считаем по времени, а не по числу: длинный чат обрезается, и счётчик по количеству замирал на нуле
+  const said = chat.filter((m) => !m.sys);
+  const lastTs = said[said.length - 1]?.ts ?? 0;
   useEffect(() => {
-    if (tab === 'chat') setSeen(said);
-  }, [tab, said]);
-  const unread = tab === 'queue' ? Math.max(0, said - seen) : 0;
+    if (tab === 'chat') setSeenTs(lastTs);
+  }, [tab, lastTs]);
+  const unread = tab === 'queue' ? said.filter((m) => m.ts > seenTs).length : 0;
   // вкладка браузера в фоне: считаем сообщения, пришедшие после ухода, и показываем число в заголовке
   const [awayAt, setAwayAt] = useState<number | null>(null);
   useEffect(() => {
