@@ -242,7 +242,7 @@
 
 /* ───────── глитч слова: раз в несколько секунд текст рвётся на полосы и двоится янтарным и голубым ─────────
    Копии слова — ::before и ::after из data-text; они внутри .dither, поэтому тоже набраны квадратиками.
-   Под курсором глитч идёт непрерывно и сильнее. */
+   Под курсором слово рассыпается на квадратики — это делает ScatterWord.tsx. */
 .glitch {
   position: relative;
   display: inline-block;
@@ -269,32 +269,17 @@
   color: #6fd8f2;
   animation: gl-b 4.2s steps(1) 1.6s infinite;
 }
-.glitch:hover > span[aria-hidden] {
-  animation: gh-main 0.36s steps(1) infinite;
+/* пока слово рассыпано (ScatterWord.tsx), само оно спрятано: квадратики рисует холст .scatter поверх */
+.glitch.gl-live > span[aria-hidden],
+.glitch.gl-live::before,
+.glitch.gl-live::after {
+  opacity: 0;
+  animation: none;
 }
-.glitch:hover::before {
-  animation: gh-a 0.36s steps(1) infinite;
-}
-.glitch:hover::after {
-  animation: gh-b 0.42s steps(1) infinite;
-}
-@keyframes gh-main {
-  0% { transform: translateX(-3px); clip-path: inset(0 0 55% 0); }
-  25% { transform: translateX(4px) skewX(-7deg); clip-path: none; }
-  50% { transform: translateX(-2px); clip-path: inset(35% 0 0 0); }
-  75% { transform: translateX(2px) skewX(5deg); clip-path: none; }
-}
-@keyframes gh-a {
-  0% { opacity: 1; clip-path: inset(5% 0 65% 0); transform: translateX(-8px); }
-  25% { opacity: 1; clip-path: inset(52% 0 24% 0); transform: translateX(7px); }
-  50% { opacity: 1; clip-path: inset(74% 0 4% 0); transform: translateX(-5px); }
-  75% { opacity: 1; clip-path: inset(25% 0 50% 0); transform: translateX(10px); }
-}
-@keyframes gh-b {
-  0% { opacity: 1; clip-path: inset(62% 0 10% 0); transform: translateX(9px); }
-  25% { opacity: 1; clip-path: inset(12% 0 72% 0); transform: translateX(-7px); }
-  50% { opacity: 1; clip-path: inset(40% 0 36% 0); transform: translateX(6px); }
-  75% { opacity: 1; clip-path: inset(84% 0 0 0); transform: translateX(-10px); }
+.scatter {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
 }
 @keyframes gl-main {
   0%, 88%, 100% {

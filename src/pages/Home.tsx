@@ -3,6 +3,7 @@ import { go, link } from '../router.ts';
 import { roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Den, type Channel } from '../components/Den.tsx';
+import { ScatterWord } from '../components/ScatterWord.tsx';
 import type { Role } from '../lib/room.ts';
 
 interface ListedRoom {
@@ -117,10 +118,7 @@ export function Home() {
           <h1 className="hero-h">
             Смотрим YouTube
             <br />
-            <span className="glitch dither" data-text="вместе">
-              <span aria-hidden="true">вместе</span>
-              <span className="sr-only">вместе</span>
-            </span>
+            <ScatterWord text="вместе" />
             <i className="caret" aria-hidden="true" />
           </h1>
 
