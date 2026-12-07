@@ -151,9 +151,19 @@ export function Home() {
           )}
         </div>
         <Den channels={channels} />
+        <a
+          href="#rooms"
+          className="label home-more"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById('rooms')?.scrollIntoView({ behavior: 'smooth' });
+          }}
+        >
+          Комнаты{rooms && rooms.length > 0 ? ` · ${rooms.length}` : ''} <Icon name="arrow" size={14} />
+        </a>
       </section>
 
-      <section className="rooms" aria-labelledby="rooms-h">
+      <section id="rooms" className="rooms" aria-labelledby="rooms-h">
         <h2 id="rooms-h" className="label">
           Комнаты{rooms && rooms.length > 0 ? ` · ${rooms.length}` : ''}
         </h2>

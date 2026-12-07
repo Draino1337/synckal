@@ -1,25 +1,59 @@
-/* ───────── главная: заголовок с действиями и лента комнат под ними — одной группой на первом экране,
-   чуть выше середины, чтобы ничего не листать ───────── */
+/* ───────── главная: заголовок с действиями занимает весь первый экран и стоит на месте,
+   сколько бы комнат ни появилось; лента комнат — ниже, до неё докручивают ───────── */
 /* главная шире остальных страниц: справа от заголовка стоит сцена с телевизором */
 .wrap.home {
   max-width: 1380px;
 }
 .home {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 44px;
-  min-height: calc(100vh - var(--hdr));
-  min-height: calc(100svh - var(--hdr));
-  padding-top: 24px;
+  display: grid;
+  gap: 8px;
   padding-bottom: max(24px, 6vh);
 }
-/* слева заголовок и кнопки, справа — сцена с телевизором, диваном и котом (Den.tsx) */
+/* слева заголовок и кнопки, справа — сцена с телевизором, диваном и котом (Den.tsx);
+   снизу подсказка, что ниже есть комнаты — она стоит в отступе, поэтому ничего не сдвигает */
 .hero {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
+  align-content: center;
   gap: 24px 40px;
+  min-height: calc(100vh - var(--hdr));
+  min-height: calc(100svh - var(--hdr));
+  padding: 24px 0 72px;
+}
+.home-more {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  translate: -50% 0;
+  color: var(--sky);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.home-more:hover {
+  color: var(--ink);
+}
+.home-more svg {
+  rotate: 90deg;
+  animation: home-more 1.6s steps(2) infinite;
+}
+@keyframes home-more {
+  50% {
+    translate: 0 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-more svg {
+    animation: none;
+  }
+}
+.rooms {
+  scroll-margin-top: calc(var(--hdr) + 24px);
 }
 .hero-text {
   display: grid;
@@ -215,19 +249,15 @@
 }
 
 @media (max-height: 760px) {
-  .home {
-    gap: 32px;
+  .hero {
     padding-top: 16px;
-    padding-bottom: 16px;
+    padding-bottom: 60px;
   }
   .hero-text {
     gap: 28px;
   }
 }
 @media (max-width: 560px) {
-  .home {
-    gap: 40px;
-  }
   .rooms-grid {
     grid-auto-columns: 236px;
   }
