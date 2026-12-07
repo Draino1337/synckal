@@ -60,6 +60,7 @@ export function Starfield() {
     let h = 0;
     let last = 0;
     let acc = 0;
+    let nextSnow = 0; // когда рисовать следующий кадр снега
     let lastScroll = -1;
 
     const build = () => {
@@ -188,7 +189,11 @@ export function Starfield() {
       acc += last ? Math.min(t - last, 64) : 16;
       last = t;
       if (WINTER) {
-        if (acc < 33) return; // снегу хватает 30 кадров в секунду
+        // снег — 60 кадров в секунду: на мониторе 60 Гц каждый кадр, на 120–144 Гц лишние пропускаем,
+        // а расписание кадров копится, чтобы в среднем выходило ровно 60
+        if (t < nextSnow - 2) return;
+        nextSnow += 1000 / 60;
+        if (nextSnow < t) nextSnow = t + 1000 / 60; // отстали (вкладка была скрыта) — начинаем отсчёт заново
         drawSnow(acc, t);
         acc = 0;
         return;

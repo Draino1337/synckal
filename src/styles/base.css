@@ -284,18 +284,12 @@ a {
   color: #fff;
   font-style: normal;
 }
-/* «divan.watch» ASCII-буквами: каждая буква — свой <pre>, чтобы прыгать в волне отдельно */
+/* «divan.watch» светящимися квадратиками (LogoWord.tsx); холст с запасом 4 пикс под свечение и прыжок —
+   отрицательный отступ возвращает буквы на место, и «:~$» встаёт по их нижней строке */
 .logo-word {
-  display: flex;
   flex: none;
-  gap: 0.3em;
-  font-size: 8px;
-}
-.logo-word .alogo {
-  color: var(--ink);
-}
-.logo-word .z {
-  color: var(--a);
+  margin: -4px;
+  image-rendering: pixelated;
 }
 /* «:~/r/код$», «cd ~» и курсор — обычным моноширинным шрифтом по нижней строке букв */
 .logo-tail {
@@ -331,9 +325,7 @@ a {
 }
 /* волна: котик подпрыгивает, за ним по очереди буквы; пока курсор на логотипе — раз в 1,4 с */
 .logo:hover .logo-cat,
-.logo:hover .logo-word > [style],
-.logo:focus-visible .logo-cat,
-.logo:focus-visible .logo-word > [style] {
+.logo:focus-visible .logo-cat {
   animation: hop 1.4s steps(1, end) calc(var(--i) * 45ms) infinite;
 }
 @keyframes hop {
@@ -344,10 +336,19 @@ a {
     transform: none;
   }
 }
+/* часы справа в шапке (HeaderClock.tsx): точечное табло на холсте, размеры задаёт сам компонент */
+.hclock {
+  flex: none;
+  margin: 0 -5px 0 auto; /* холст с запасом под свечение — край табло встаёт по краю шапки */
+}
+@media (max-width: 420px) {
+  .hclock {
+    display: none;
+  }
+}
 /* на телефоне котик и буквы мельче, чтобы курсор влез в строку */
 @media (max-width: 600px) {
-  .logo .alogo,
-  .logo-word {
+  .logo .alogo {
     font-size: 7px;
     line-height: 7px;
   }
@@ -361,9 +362,7 @@ a {
     transition: none;
   }
   .logo:hover .logo-cat,
-  .logo:hover .logo-word > [style],
-  .logo:focus-visible .logo-cat,
-  .logo:focus-visible .logo-word > [style] {
+  .logo:focus-visible .logo-cat {
     animation: none;
   }
 }

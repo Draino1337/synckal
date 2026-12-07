@@ -3,6 +3,7 @@ import { usePath, link } from './router.ts';
 import { Starfield } from './components/Starfield.tsx';
 import { AsciiLogo } from './components/AsciiLogo.tsx';
 import { Garland } from './components/Garland.tsx';
+import { HeaderClock } from './components/HeaderClock.tsx';
 import { Home } from './pages/Home.tsx';
 import { Room } from './pages/Room.tsx';
 import { WINTER } from './lib/util.ts';
@@ -32,6 +33,7 @@ export default function App() {
           <a href="/" onClick={(e) => (location.pathname === "/" ? (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" })) : link(e))} className="logo" aria-label="divan.watch — на главную">
             <AsciiLogo path={roomId ? '/r/' + roomId : ''} />
           </a>
+          <HeaderClock />
         </div>
         {WINTER && <Garland />}
       </header>
