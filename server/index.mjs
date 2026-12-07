@@ -225,6 +225,7 @@ class Room {
     this.player = { videoId: null, title: '', author: '', playing: false, pos: 0, at: now(), rate: 1, rev: 0, item: null };
     this.queue = [];
     this.chat = [];
+    this.leaving = new Map(); // cid → таймер строки «выходит»
     this.emptySince = now();
     this.colorIdx = 0;
     this.adds = Promise.resolve(); // добавления применяются в порядке получения, а не ответов oEmbed
@@ -762,7 +763,11 @@ wss.on('connection', (ws, req) => {
       room.members.set(me.id, me);
       room.emptySince = 0;
       room.send(ws, { t: 'welcome', you: me.id, room: room.snapshot(), chat: room.chat, now: now() });
-      if (!sameCid) room.say(`${me.name} заходит в комнату`);
+      const back = room.leaving.get(cid);
+      if (back) {
+        clearTimeout(back); // перезагрузил страницу — ни «выходит», ни «заходит»
+        room.leaving.delete(cid);
+      } else if (!sameCid) room.say(`${me.name} заходит в комнату`);
       room.sync();
       return;
     }
@@ -787,7 +792,11 @@ wss.on('connection', (ws, req) => {
     const room = me.room;
     if (!room.members.delete(me.id)) return; // комнату распустили — участников уже нет
     const stillHere = [...room.members.values()].some((x) => x.cid === me.cid);
-    if (!stillHere) room.say(`${me.name} выходит`);
+    // «выходит» — только если за 5 с не вернулся: перезагрузка и обрыв сети не засоряют чат
+    if (!stillHere && !room.leaving.has(me.cid)) {
+      const { cid, name } = me;
+      room.leaving.set(cid, setTimeout(() => room.leaving.delete(cid) && rooms.get(room.id) === room && room.say(`${name} выходит`), 5000));
+    }
     if (room.members.size === 0) {
       room.emptySince = now();
       // никого нет — ставим на паузу, чтобы вернувшиеся продолжили с того же места

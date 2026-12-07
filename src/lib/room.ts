@@ -98,6 +98,7 @@ export function useRoom(roomId: string, name: string | null) {
     let timer = 0;
     let pinger = 0;
     let lostAt = 0; // когда пропала связь (серверное время): с этого места комнату и восстанавливаем
+    const mine = new Set<string>(); // все наши id в этой комнате — по одному на подключение
 
     // если сервер перезапустился и комнаты у него нет, он восстановит её из того, что видели мы
     const joinMsg = () => {
@@ -168,8 +169,14 @@ export function useRoom(roomId: string, name: string | null) {
             setYou(d.you);
             setRoom(d.room);
             lostAt = 0;
-            // нашего последнего сообщения у сервера нет — значит, он перезапускался: свою историю не стираем
-            setChat((c) => (c.length && !d.chat.some((m: ChatMsg) => m.id === c[c.length - 1].id) ? [...c, ...d.chat].slice(-200) : d.chat));
+            mine.add(d.you);
+            // нашего последнего сообщения у сервера нет — значит, он перезапускался: свою историю не стираем.
+            // После переподключения у нас новый id: свои старые сообщения перевешиваем на него, иначе они «чужие»
+            setChat((c) =>
+              (c.length && !d.chat.some((m: ChatMsg) => m.id === c[c.length - 1].id) ? [...c, ...d.chat].slice(-200) : (d.chat as ChatMsg[])).map((m) =>
+                m.uid && mine.has(m.uid) ? { ...m, uid: d.you } : m,
+              ),
+            );
             setStatus('open');
             break;
           case 'room':

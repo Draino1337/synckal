@@ -37,6 +37,11 @@ test('после перезапуска комната восстанавлив�
   const lead = b.w.room.users.find((u) => u.role === 'leader');
   assert.equal(lead.name, 'Боря');
   assert.equal(lead.creator, true);
-  a.ws.close();
+  // Боря перезагрузил страницу: в чате ни «выходит», ни второго «заходит»
   b.ws.close();
+  await new Promise((r) => b.ws.on('close', r));
+  const b2 = await join({ cid: 'b', name: 'Боря' });
+  assert.deepEqual(b2.w.chat.filter((m) => m.text.startsWith('Боря')).map((m) => m.text), ['Боря заходит в комнату']);
+  a.ws.close();
+  b2.ws.close();
 });
