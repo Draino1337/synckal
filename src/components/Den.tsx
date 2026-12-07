@@ -12,20 +12,21 @@ export interface Channel {
   people: number;
 }
 
-/* Сцена на главной: тёмная комната, старый телевизор на ножках, диван и большой рыжий кот.
+/* Сцена на главной: тёмная комната, камин, старый телевизор на ножках, диван с большим рыжим котом и коврик.
    Всё, кроме экрана и кошачьих глаз, — символы пиксельного шрифта на сетке. Предметы заданы
    формулами расстояния до края; у каждой клетки есть материал и наклон поверхности, а символ и цвет
-   получаются из того, сколько света до неё доходит. Свет один — сам телевизор: его цвет — средний цвет
-   того, что сейчас на экране, поэтому комната окрашивается в цвет видео и мерцает вместе с ним.
+   получаются из того, сколько света до неё доходит. Света два: телевизор — его цвет средний цвет того,
+   что сейчас на экране, поэтому комната окрашивается в цвет видео, — и тёплый мерцающий огонь в камине.
    На экране — живые комнаты, как каналы: превью ролика в пикселях с растром, раз в несколько секунд
    переключается через помехи; клик по экрану — войти в комнату, ручка справа — следующий канал.
    Никого нет — «нет сигнала». Кот смотрит телевизор, глаза светятся отражённым светом; потом клюёт носом,
    зевает и засыпает; просыпается от смены канала, если его погладить или потрогать. */
 
-// координаты сцены — в «u», одинаковых по обеим осям: сцена 104 × 64 u. Клетка сетки — SC u в ширину
+// координаты сцены — в «u», одинаковых по обеим осям: сцена WU × 64 u. Клетка сетки — SC u в ширину
 // и вдвое больше в высоту; от размера клетки зависит, насколько крупные символы
-const COLS = 110;
-const SC = 104 / COLS;
+const WU = 142;
+const COLS = 150;
+const SC = WU / COLS;
 const ROWS = Math.ceil(64 / (2 * SC));
 const N = COLS * ROWS;
 const FLOOR = 51; // где стена встречается с полом
@@ -39,8 +40,9 @@ interface Grp {
   w: P2;
   k: number;
 }
-const TVG: Grp = { a: [2, 58], w: [1, FLOOR], k: 0.8 };
-const SOG: Grp = { a: [101, 58], w: [101, 58], k: 1.3 };
+const FPG: Grp = { a: [0, 58], w: [4, FLOOR], k: 0.8 }; // камин — у стены, как телевизор
+const TVG: Grp = { a: [2, 58], w: [34, FLOOR], k: 0.8 };
+const SOG: Grp = { a: [101, 58], w: [138, 58], k: 1.3 };
 const toW = (g: Grp, x: number, y: number): P2 => [g.w[0] + (x - g.a[0]) * g.k, g.w[1] + (y - g.a[1]) * g.k];
 const toL = (g: Grp, x: number, y: number): P2 => [g.a[0] + (x - g.w[0]) / g.k, g.a[1] + (y - g.w[1]) / g.k];
 
@@ -105,7 +107,7 @@ const smin = (a: number, b: number, k: number) => {
 };
 
 /* ───── материалы: цвет и насколько их освещает экран (корпус самого телевизора — почти нет) ───── */
-const M = { Wall: 0, Floor: 1, Wood: 2, Panel: 3, Chrome: 4, Grille: 5, Screen: 6, Frame: 7, Cushion: 8, Base: 9, Leg: 10, Fur: 11, Cream: 12, Pink: 13, Rod: 14, Pillow: 15 } as const;
+const M = { Wall: 0, Floor: 1, Wood: 2, Panel: 3, Chrome: 4, Grille: 5, Screen: 6, Frame: 7, Cushion: 8, Base: 9, Leg: 10, Fur: 11, Cream: 12, Pink: 13, Rod: 14, Pillow: 15, Stone: 16, Brick: 17, Soot: 18, Rug: 19 } as const;
 type M = (typeof M)[keyof typeof M];
 const MATS: { c: RGB; tv: number }[] = [];
 MATS[M.Wall] = { c: [0.42, 0.38, 0.58], tv: 0.3 };
@@ -124,6 +126,10 @@ MATS[M.Cream] = { c: [0.92, 0.82, 0.7], tv: 1 };
 MATS[M.Pink] = { c: [1, 0.56, 0.64], tv: 1 };
 MATS[M.Rod] = { c: [0.8, 0.8, 0.88], tv: 0.45 };
 MATS[M.Pillow] = { c: [0.9, 0.52, 0.72], tv: 1 };
+MATS[M.Stone] = { c: [0.8, 0.74, 0.68], tv: 0.8 };
+MATS[M.Brick] = { c: [0.66, 0.3, 0.2], tv: 0.6 };
+MATS[M.Soot] = { c: [0.36, 0.18, 0.13], tv: 0.2 };
+MATS[M.Rug] = { c: [0.9, 0.44, 0.54], tv: 1 };
 
 interface Obj {
   d: (x: number, y: number) => number;
@@ -132,6 +138,8 @@ interface Obj {
   z: number;
   round?: boolean; // боковые края — скобками
   thin?: boolean; // тоньше клетки: символ только там, где линия проходит через середину клетки
+  flat?: boolean; // лежит на полу: свет падает на него, как на пол
+  mats?: (x: number, y: number) => M; // материал по месту: узор в несколько цветов без линий края между ними
   tex?: (x: number, y: number) => number;
 }
 
@@ -158,6 +166,19 @@ const pillow = (x: number, y: number) => {
   return box(PIL[0] + dx * c + dy * s_, PIL[1] - dx * s_ + dy * c, PIL[0], PIL[1], 8.5, 5.6, 3.2);
 };
 
+// кирпич: ряды со сдвигом на полкирпича, швы темнее, кирпичи чуть разные
+const brick = (x: number, y: number) => {
+  const r = Math.floor(y / 2.4), u = x / 4.6 + (r & 1) * 0.5;
+  if (y - r * 2.4 < 0.7 || u - Math.floor(u) < 0.12) return 0.5;
+  return 0.86 + 0.14 * Math.sin(r * 7.1 + Math.floor(u) * 3.7);
+};
+const stone = (x: number, y: number) => 0.92 + 0.08 * Math.sin(x * 0.9 + 2.2 * Math.sin(y * 0.37));
+// топка с аркой: прямоугольник снизу, полуэллипс сверху
+const arch = (x: number, y: number, cx: number, hw: number, top: number, rh: number, bot: number) =>
+  Math.min(box(x, y, cx, (top + rh + bot) / 2, hw, (bot - top - rh) / 2, 0), ell(x, y, cx, top + rh, hw, rh));
+// где горит огонь — в координатах камина
+const FIREBOX = { x0: 9.4, x1: 24.6, y0: 37, y1: 55.8 };
+
 // группа предметов в своих координатах → в сцену
 const grp = (g: Grp) => (o: Obj): Obj => {
   const L = (f: (x: number, y: number) => number) => (x: number, y: number) => f(...toL(g, x, y));
@@ -183,6 +204,29 @@ const TV: Obj[] = [
   { d: (x, y) => ell(x, y, 37.8, 28.4, 2.1, 2.1), m: M.Chrome, bevel: 2, z: 1, round: true },
   { d: (x, y) => box(x, y, 37.8, 35.5, 2.9, 2.7, 0.4), m: M.Grille, bevel: 0, z: 0.6, tex: slats },
 ];
+const FIRE: Obj[] = [
+  { d: (x, y) => box(x, y, 17, 41.5, 15.5, 15.5, 0.4), m: M.Stone, bevel: 0.8, z: 0, tex: stone },
+  // пилястры по бокам и перемычка под полкой
+  { d: (x, y) => Math.min(box(x, y, 4.2, 42, 2.7, 15, 0.6), box(x, y, 29.8, 42, 2.7, 15, 0.6)), m: M.Stone, bevel: 1.2, z: 0.3, round: true, tex: stone },
+  { d: (x, y) => box(x, y, 17, 28.6, 12.8, 1.6, 0.3), m: M.Stone, bevel: 0.6, z: 0.3, tex: stone },
+  { d: (x, y) => arch(x, y, 17, 9.8, 32.6, 4.6, 55.9), m: M.Brick, bevel: 0.4, z: 0.2, tex: brick },
+  { d: (x, y) => arch(x, y, 17, 7.8, 35.2, 3.8, 55.9), m: M.Soot, bevel: 1.6, z: -1, tex: brick },
+  { d: (x, y) => box(x, y, 17, 25.3, 18, 1.4, 0.4), m: M.Wood, bevel: 0.8, z: 1, tex: grain },
+  { d: (x, y) => box(x, y, 17, 57.1, 18.4, 0.9, 0.3), m: M.Stone, bevel: 0.5, z: 1, tex: stone },
+];
+// овальный коврик: розовая кайма, кремовое поле, розовый медальон посередине
+const RUG = { x: 50, y: 58, rx: 24, ry: 5.6 };
+const rugR = (x: number, y: number) => Math.hypot((x - RUG.x) / RUG.rx, (y - RUG.y) / RUG.ry);
+const RUGS: Obj[] = [
+  {
+    d: (x, y) => ell(x, y, RUG.x, RUG.y, RUG.rx, RUG.ry),
+    m: M.Rug,
+    mats: (x, y) => (rugR(x, y) > 0.8 || rugR(x, y) < 0.38 ? M.Rug : M.Cream),
+    bevel: 0,
+    z: 4,
+    flat: true,
+  },
+];
 const SOFA: Obj[] = [
   { d: (x, y) => box(x, y, 74.5, 34, 24, 13, 6), m: M.Frame, bevel: 5, z: -4, tex: velvet },
   { d: (x, y) => box(x, y, 64.4, 33.6, 9.7, 9.2, 4.4), m: M.Cushion, bevel: 4.5, z: -2, round: true, tex: tufted },
@@ -201,6 +245,8 @@ const SOFA: Obj[] = [
 ];
 const SCENE: Obj[] = [
   { d: (_x, y) => FLOOR - y, m: M.Floor, bevel: 0, z: 4 },
+  ...RUGS,
+  ...FIRE.map(grp(FPG)),
   ...TV.map(grp(TVG)),
   { d: (x, y) => box(x, y, LX, LY, (SU.x1 - SU.x0) / 2, (SU.y1 - SU.y0) / 2, 0), m: M.Screen, bevel: 0, z: 0 },
   ...SOFA.map(grp(SOG)),
@@ -209,6 +255,18 @@ const SCREEN_ID = SCENE.findIndex((o) => o.m === M.Screen);
 const SOFA_FROM = SCENE.findIndex((o) => o.m === M.Frame);
 const [vx, vy] = toW(TVG, 30.2, 46.7);
 const VCR = { x: vx, y: vy }; // табло видеомагнитофона
+const [flx, fly] = toW(FPG, 17, 49);
+const FL = { x: flx, y: fly, z: 7 }; // свет огня — из топки, чуть перед стеной
+const FC: RGB = [1, 0.56, 0.24];
+const FLUM = 0.2126 * FC[0] + 0.7152 * FC[1] + 0.0722 * FC[2];
+// пламя: жар 0…36 → чёрный, тёмно-красный, оранжевый, жёлтый, почти белый
+const FPAL = new Uint8ClampedArray(37 * 3);
+for (let i = 0; i <= 36; i++) {
+  const t = i / 36;
+  FPAL[i * 3] = 255 * clamp(t * 2.8, 0, 1);
+  FPAL[i * 3 + 1] = 255 * clamp((t - 0.28) * 1.7, 0, 1) ** 1.2;
+  FPAL[i * 3 + 2] = 255 * clamp((t - 0.72) * 3.2, 0, 1);
+}
 
 /* ───── кот ───── */
 interface Pose {
@@ -384,7 +442,7 @@ const S = (() => {
       const [gx, gy, d] = normal(o.d, x, y, o.bevel, nrm, i * 3);
       if (!same && f !== SCREEN_ID) edge[i] = CHARS.indexOf(f === 0 ? '_' : edgeChar(gx, gy, d, !!o.round));
       const ci = ids[i * 5] < 0 ? f : ids[i * 5];
-      mat[i] = SCENE[ci].m;
+      mat[i] = SCENE[ci].mats?.(x, y) ?? SCENE[ci].m;
       tex[i] = SCENE[ci].tex?.(x, y) ?? 1;
     }
   return { ids, front, edge, nrm, mat, tex };
@@ -454,6 +512,12 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     const glowCv = document.createElement('canvas');
     const gctx = glowCv.getContext('2d')!;
     const fade = document.createElement('canvas');
+    // огонь: жар в клетках по 2 css-пикселя; снизу его подкладывают угли, вверх он поднимается, остывая и колыхаясь
+    const fireCv = document.createElement('canvas');
+    const fctx = fireCv.getContext('2d')!;
+    let fimg = fctx.createImageData(1, 1);
+    let heat = new Float32Array(1);
+    let fw = 1, fh = 1, fireI = 1;
 
     // состояние кадра
     const glyph = new Int8Array(N);
@@ -551,6 +615,14 @@ export function Den({ channels }: { channels: Channel[] | null }) {
         g.fillRect(W - wdt, H - k - pu, wdt, pu);
       }
       upx = cw / SC;
+      const [fx0, fy0] = toW(FPG, FIREBOX.x0, FIREBOX.y0), [fx1, fy1] = toW(FPG, FIREBOX.x1, FIREBOX.y1);
+      fw = Math.max(8, Math.floor(((fx1 - fx0) * upx) / ps));
+      fh = Math.max(8, Math.floor(((fy1 - fy0) * upx) / ps));
+      fireCv.width = fw;
+      fireCv.height = fh;
+      fimg = fctx.createImageData(fw, fh);
+      heat = new Float32Array(fw * fh);
+      for (let j = 0; j < fh * 2; j++) fireStep(0);
       glowCv.width = fade.width = canvas.width;
       glowCv.height = fade.height = canvas.height;
       const fx = fade.getContext('2d')!;
@@ -771,6 +843,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       const fl = still ? 1 : 1 + 0.045 * Math.sin(t * 13.1) + 0.035 * Math.sin(t * 7.3 + 1) + 0.025 * Math.sin(t * 23.7 + 2);
       const I = tvI * fl;
       const G = 2.2 * I;
+      const FG = 2.1 * fireI;
       const px = cimg.data, sp = simg.data;
       for (let r = 0; r < ROWS; r++)
         for (let c = 0; c < COLS; c++) {
@@ -836,10 +909,16 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           lx /= dist;
           ly /= dist;
           lz /= dist;
-          if (f === 0) (nx = 0), (ny = -0.94), (nz = 0.34);
-          const edgeFade = clamp(x / 16, 0, 1) * clamp(y / 12, 0, 1);
+          if (f === 0 || SCENE[f]?.flat) (nx = 0), (ny = -0.94), (nz = 0.34);
+          // отсвет на стене и полу гаснет к краям холста, иначе обрывается ровной рамкой
+          const edgeFade = clamp(x / 16, 0, 1) * clamp((WU - x) / 16, 0, 1) * clamp(y / 12, 0, 1) * clamp((64 - y) / 8, 0, 1);
+          // отсвет экрана — круглым ореолом вокруг телевизора, а не прямоугольником во всю стену
+          const tvFade = edgeFade * clamp(1.6 - Math.hypot((LX - x) / 1.3, LY - y) / 24, 0, 1);
           const lam = Math.max(0, nx * lx + ny * ly + nz * lz);
           const fall = (G * mt.tv * shadow) / (1 + (dist / 50) ** 2);
+          // огонь: тёплый, гаснет быстрее экрана — ярко у камина, мягко на диване и коте
+          const fx = FL.x - x, fy = FL.y - y, fz = FL.z - z, fd = Math.hypot(fx, fy, fz) || 1;
+          const kF = m === M.Screen ? 0 : ((Math.max(0, (nx * fx + ny * fy + nz * fz) / fd) * FG) / (1 + (fd / 26) ** 2)) * (hit ? 1 : shadow);
           // слабый лунный свет сверху справа и темнота комнаты
           const moon = Math.max(0, nx * 0.45 - ny * 0.55 + nz * 0.62) * 0.55;
           const k = lam * fall;
@@ -853,9 +932,9 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           const sofa = !hit && f >= SOFA_FROM ? 1.7 : 1;
           const [aR, aG, aB] = hit ? [0.22, 0.19, 0.16] : [0.1 * sofa, 0.09 * sofa, 0.15 * sofa];
           const [mR, mG, mB] = hit ? [0.2, 0.2, 0.2] : [0.17 * sofa, 0.18 * sofa, 0.3 * sofa];
-          const R = mt.c[0] * (aR + lc[0] * k + fc[0] * fill + mR * moon) * ao * tex;
-          const Gc = mt.c[1] * (aG + lc[1] * k + fc[1] * fill + mG * moon) * ao * tex;
-          const B = mt.c[2] * (aB + lc[2] * k + fc[2] * fill + mB * moon) * ao * tex;
+          const R = mt.c[0] * (aR + lc[0] * k + FC[0] * kF + fc[0] * fill + mR * moon) * ao * tex;
+          const Gc = mt.c[1] * (aG + lc[1] * k + FC[1] * kF + fc[1] * fill + mG * moon) * ao * tex;
+          const B = mt.c[2] * (aB + lc[2] * k + FC[2] * kF + fc[2] * fill + mB * moon) * ao * tex;
           const lum = 0.2126 * R + 0.7152 * Gc + 0.0722 * B;
           let v = clamp(lum / 0.42, 0, 1);
           let g = 0;
@@ -866,12 +945,15 @@ export function Den({ channels }: { channels: Channel[] | null }) {
             v = Math.max(0.3, v + 0.2);
           } else {
             g = clamp(Math.round(v * (RAMP.length - 1) + dith * 0.95), 0, top);
-            // стена почти пустая: только отсвет вокруг телевизора; у предметов внутри всегда есть символ
+            // стена почти пустая: только отсвет вокруг телевизора и камина; у предметов внутри всегда есть символ
+            // огонь у самого края холста: его отсвет — круглый ореол, который гаснет раньше, чем дойдёт до края
+            const halo = clamp(1 - Math.hypot(fx, fy) / 24, 0, 1);
+            const wF = ((FLUM * kF) / 0.42) * edgeFade * halo * halo;
             if (f < 0) {
-              const w = (((0.2126 * tvC[0] * mt.c[0] + 0.7152 * tvC[1] * mt.c[1] + 0.0722 * tvC[2] * mt.c[2]) * k) / 0.42) * edgeFade;
+              const w = (((0.2126 * tvC[0] * mt.c[0] + 0.7152 * tvC[1] * mt.c[1] + 0.0722 * tvC[2] * mt.c[2]) * k) / 0.42) * tvFade + wF * 0.4;
               g = w + dith * 0.12 > 0.12 ? 1 : 0;
             } else if (f === 0 && e < 0) {
-              const w = (((0.2126 * tvC[0] + 0.7152 * tvC[1] + 0.0722 * tvC[2]) * k * 0.3) / 0.42) * edgeFade + dith * 0.12;
+              const w = (((0.2126 * tvC[0] + 0.7152 * tvC[1] + 0.0722 * tvC[2]) * k * 0.3) / 0.42) * tvFade + wF * 0.3 + dith * 0.12;
               g = w > 0.24 ? 2 : w > 0.13 ? 1 : 0;
             }
             else g = Math.max(1, g);
@@ -1070,6 +1152,73 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       ctx.globalAlpha = 1;
     };
 
+    /* ── камин ── */
+    // жар поднимается на строку вверх, остывает на случайную долю и сносится вбок — так и колышутся языки
+    function fireStep(t: number) {
+      const w = fw, h = fh, H = heat;
+      for (let x = 0; x < w; x++) {
+        // угли под поленьями: горячее посередине, по краям гаснут
+        const q = 1 - Math.abs((x + 0.5) / w - 0.5) * 2.15;
+        H[(h - 1) * w + x] = q > 0 ? 36 * Math.min(1, Math.sqrt(q) * (0.75 + Math.random() * 0.4)) : 0;
+      }
+      const decay = (36 / (h * 0.7)) * 2; // в среднем пламя достаёт до 70% топки
+      const wind = 0.35 * Math.sin(t * 0.8) + 0.25 * Math.sin(t * 2.3);
+      for (let y = 0; y < h - 1; y++)
+        for (let x = 0; x < w; x++) {
+          const dx = Math.round(Math.random() * 2.4 - 1.2 + wind);
+          const dst = y * w + clamp(x + dx, 0, w - 1);
+          H[dst] = Math.max(0, H[(y + 1) * w + x] - Math.random() * decay);
+        }
+    }
+    const fire = (t: number) => {
+      const [x0w, y0w] = toW(FPG, FIREBOX.x0, FIREBOX.y0), [x1w, y1w] = toW(FPG, FIREBOX.x1, FIREBOX.y1);
+      const W = X(x1w) - X(x0w), H = Y(y1w) - Y(y0w);
+      const ox = X(x0w) + Math.floor((W - fw * ps) / 2), oy = Y(y1w) - fh * ps;
+      const p = fimg.data;
+      for (let i = 0; i < fw * fh; i++) {
+        const v = Math.min(36, heat[i] | 0) * 3;
+        p[i * 4] = FPAL[v];
+        p[i * 4 + 1] = FPAL[v + 1];
+        p[i * 4 + 2] = FPAL[v + 2];
+        p[i * 4 + 3] = 255;
+      }
+      fctx.putImageData(fimg, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.drawImage(fireCv, ox, oy, fw * ps, fh * ps);
+      ctx.globalCompositeOperation = 'source-over';
+      // поленья крест-накрест поверх основания пламени: тёмные, сверху подсвечены, в трещинах тлеют угли
+      const LOGS: [number, number, number, number, number][] = [
+        [11, 54.6, 23.4, 53.2, 1.35],
+        [10.6, 53, 23, 54.9, 1.25],
+      ];
+      const [lx0, ly0] = toW(FPG, 10, 51), [lx1, ly1] = toW(FPG, 24.6, 56.4);
+      for (let py = Y(ly0); py < Y(ly1); py += pu)
+        for (let px = X(lx0); px < X(lx1); px += pu) {
+          const [lx, ly] = toL(FPG, px / upx, py / upx);
+          // ближнее полено — последнее, в которое попали
+          let j = -1;
+          for (let k = 0; k < LOGS.length; k++) if (cap(lx, ly, ...LOGS[k]) < 0) j = k;
+          if (j < 0) continue;
+          const top = cap(lx, ly - 0.7, ...LOGS[j]) > 0;
+          const hsh = Math.sin(Math.floor(px / (pu * 2)) * 12.9898 + Math.floor(py / (pu * 2)) * 78.233) * 43758.5453;
+          const n = hsh - Math.floor(hsh);
+          const ember = 0.5 + 0.5 * Math.sin(t * 3 + n * 40);
+          ctx.fillStyle = top ? '#b8561f' : n > 0.86 ? (ember > 0.5 ? '#ffb347' : '#ff5a1a') : n > 0.6 ? '#3a1c10' : '#2b140c';
+          ctx.fillRect(px, py, pu, pu);
+        }
+      // свечение огня поверх топки и камня вокруг
+      const cx = X(FL.x), cy = Y(FL.y), rr = 16 * upx;
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rr);
+      g.addColorStop(0, `rgba(255,140,50,${0.3 * fireI})`);
+      g.addColorStop(0.4, `rgba(255,110,40,${0.1 * fireI})`);
+      g.addColorStop(1, 'rgba(255,90,30,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = g;
+      ctx.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+      ctx.globalCompositeOperation = 'source-over';
+    };
+
     /* ── видеомагнитофон: зелёные 12:00 мигают, как у всех, кто так и не настроил часы ── */
     const DIG: Record<string, string> = { 1: '010110010010111', 2: '111001111100111', 0: '111101101101111', ':': '000010000010000' };
     const vcr = (t: number) => {
@@ -1142,6 +1291,10 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       for (let j = 0; j < 3; j++) tvC[j] += (clamp(m + (tvT[j] - m) * 1.6, 0.05, 1) - tvC[j]) * k;
       const target = mode === 'off' ? 0 : (mode === 'static' ? 1.05 + Math.random() * 0.25 : 0.7 + lumAvg * 0.9) * (hoverTv ? 1.12 : 1);
       tvI += (target * on - tvI) * Math.min(1, dt * 8);
+      fireStep(t);
+      fireStep(t + 0.02);
+      // огонь дышит: яркость скачет и плавно догоняет
+      fireI = still ? 1 : fireI + (0.8 + Math.random() * 0.4 - fireI) * Math.min(1, dt * 9);
       updateCat(t, dt);
       const p = pose(t);
       const cat = makeCat(p);
@@ -1180,10 +1333,19 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       halo.addColorStop(1, `rgba(${col},0)`);
       gctx.fillStyle = halo;
       gctx.fillRect(LX * upx - hr, LY * upx - hr, hr * 2, hr * 2);
+      // тёплый отсвет камина на стене
+      const fr = 40 * upx;
+      const fg = gctx.createRadialGradient(FL.x * upx, FL.y * upx, 0, FL.x * upx, FL.y * upx, fr);
+      fg.addColorStop(0, `rgba(255,128,48,${0.42 * fireI})`);
+      fg.addColorStop(0.35, `rgba(255,104,40,${0.16 * fireI})`);
+      fg.addColorStop(1, 'rgba(255,90,30,0)');
+      gctx.fillStyle = fg;
+      gctx.fillRect(FL.x * upx - fr, FL.y * upx - fr, fr * 2, fr * 2);
       gctx.globalCompositeOperation = 'destination-in';
       gctx.drawImage(fade, 0, 0);
       ctx.drawImage(glowCv, 0, 0);
       ctx.globalCompositeOperation = 'source-over';
+      fire(t);
       vcr(t);
 
       // экран
@@ -1275,7 +1437,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       mouse.y = ((e.clientY - r.top) / r.height) * ROWS * 2 * SC;
       mouse.at = (performance.now() - t0) / 1000;
       // кот косится на курсор, только пока тот над сценой
-      if (mouse.x < 0 || mouse.x > 104 || mouse.y < 0 || mouse.y > ROWS * 2 * SC) mouse.x = -1;
+      if (mouse.x < 0 || mouse.x > WU || mouse.y < 0 || mouse.y > ROWS * 2 * SC) mouse.x = -1;
     };
     const io = new IntersectionObserver(([en]) => {
       visible = en.isIntersecting;
