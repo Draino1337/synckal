@@ -360,6 +360,38 @@ function getRoom(id) {
   return r;
 }
 
+const isVid = (s) => typeof s === 'string' && /^[\w-]{11}$/.test(s);
+/**
+ * Комнаты живут в памяти, и каждый деплой их стирал. Теперь первый, кто переподключился к уже несуществующей
+ * комнате, присылает, что у него было: плеер, очередь, настройки. Это ввод клиента — проверяем всё поле за полем.
+ */
+function restore(room, r) {
+  if (!r || typeof r !== 'object') return;
+  const s = r.settings ?? {};
+  if (typeof s.open === 'boolean') room.settings.open = s.open;
+  if (typeof s.listed === 'boolean') room.settings.listed = s.listed;
+  room.settings.title = clip(s.title, 48);
+  room.queue = (Array.isArray(r.queue) ? r.queue : [])
+    .filter((it) => it && isVid(it.videoId))
+    .slice(0, QUEUE_MAX)
+    .map((it) => ({ id: uid(10), videoId: it.videoId, title: clip(it.title, 200) || it.videoId, author: clip(it.author, 100), by: clip(it.by, 24), start: Math.min(num(it.start, 0), 24 * 3600) }));
+  const p = r.player ?? {};
+  if (isVid(p.videoId)) {
+    room.player.rev = Math.min(num(p.rev, 0) | 0, 1e9); // rev продолжаем: иначе у клиентов совпал бы старый «ended»
+    room.setPlayer({
+      videoId: p.videoId,
+      title: clip(p.title, 200) || p.videoId,
+      author: clip(p.author, 100),
+      item: clip(p.item, 20) || null,
+      playing: p.playing === true,
+      pos: Math.min(num(p.pos, 0), 24 * 3600),
+      rate: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(p.rate) ? p.rate : 1,
+    });
+  }
+  room.restored = now();
+  room.say('Сервер обновился — комната восстановлена');
+}
+
 // ───────── обработка сообщений ─────────
 
 const handlers = {
@@ -705,7 +737,9 @@ wss.on('connection', (ws, req) => {
         ws.send(JSON.stringify({ t: 'disbanded' }));
         return ws.close(4002, 'disbanded');
       }
+      const isNew = !rooms.has(d.room);
       const room = getRoom(d.room);
+      if (isNew && d.restore) restore(room, d.restore);
       const cid = clip(d.cid, 40) || uid(12);
       if (room.banned.has(cid)) {
         room.send(ws, { t: 'kicked' });
@@ -713,7 +747,16 @@ wss.on('connection', (ws, req) => {
       }
       const fresh = !room.joinOrder.has(cid);
       if (fresh) room.joinOrder.set(cid, now());
-      if (!room.leaderCid) room.leaderCid = room.creatorCid = cid; // создатель комнаты — ведущий
+      if (room.restored) {
+        // shortcut: первую минуту после перезапуска роль берём со слов клиента — присвоить корону может только тот,
+        // у кого есть ссылка и кто успел зайти; если начнут злоупотреблять — подписывать роли на сервере
+        const was = d.restore?.was;
+        if (now() - room.restored < 60_000 && was) {
+          if (was.creator === true) room.creatorCid = cid;
+          if (was.role === 'leader') room.leaderCid = cid;
+          if (was.role === 'mod') room.mods.add(cid);
+        }
+      } else if (!room.leaderCid) room.leaderCid = room.creatorCid = cid; // создатель комнаты — ведущий
       const sameCid = [...room.members.values()].find((x) => x.cid === cid);
       me = { id: uid(10), cid, name: clip(d.name, 24) || 'Гость', color: sameCid?.color ?? COLORS[room.colorIdx++ % COLORS.length], ws, room, ip };
       room.members.set(me.id, me);

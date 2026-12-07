@@ -78,6 +78,10 @@ export function useRoom(roomId: string, name: string | null) {
   const bestRtt = useRef(Infinity);
   const nameRef = useRef(name);
   nameRef.current = name;
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const youRef = useRef(you);
+  youRef.current = you;
 
   const serverNow = useCallback(() => Date.now() + offset.current, []);
   const send = useCallback((msg: Record<string, unknown>) => {
@@ -93,6 +97,25 @@ export function useRoom(roomId: string, name: string | null) {
     let retry = 0;
     let timer = 0;
     let pinger = 0;
+    let lostAt = 0; // когда пропала связь (серверное время): с этого места комнату и восстанавливаем
+
+    // если сервер перезапустился и комнаты у него нет, он восстановит её из того, что видели мы
+    const joinMsg = () => {
+      const msg: Record<string, unknown> = { t: 'join', room: roomId, name: nameRef.current, cid: clientId() };
+      const r = roomRef.current;
+      if (r?.id !== roomId) return JSON.stringify(msg); // ничего не видели или это прошлая комната
+      const me = r.users.find((u) => u.ids.includes(youRef.current ?? ''));
+      const player = { ...r.player, pos: expectedPos(r.player, lostAt || serverNow()) };
+      const queue = r.queue.map(({ videoId, title, author, by, start }) => ({ videoId, title, author, by, start }));
+      msg.restore = { player, queue, settings: r.settings, was: { role: me?.role, creator: !!me?.creator } };
+      let s = JSON.stringify(msg);
+      // сервер рвёт сообщения больше 16 КБ: хвост длинной очереди не жалко
+      while (new TextEncoder().encode(s).length > 15_000 && queue.length) {
+        queue.length = Math.floor(queue.length * 0.8);
+        s = JSON.stringify(msg);
+      }
+      return s;
+    };
 
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -112,6 +135,7 @@ export function useRoom(roomId: string, name: string | null) {
         if (!waitSince || Date.now() - waitSince <= 10_000) return ping();
         sock.onclose = sock.onmessage = null;
         clearInterval(pinger);
+        lostAt ||= serverNow();
         setStatus('reconnecting');
         connect();
         // старое закрываем, когда новое уже вошло в комнату: если оно всё-таки было живо, остальные не увидят «вышел — зашёл»
@@ -120,7 +144,7 @@ export function useRoom(roomId: string, name: string | null) {
       sock.onopen = () => {
         retry = 0;
         bestRtt.current = Infinity;
-        sock.send(JSON.stringify({ t: 'join', room: roomId, name: nameRef.current, cid: clientId() }));
+        sock.send(joinMsg());
         // пачка пингов при входе, потом — раз в 5 с: берём замер с самым коротким откликом
         for (let i = 0; i < 6; i++) setTimeout(ping, i * 150);
         pinger = window.setInterval(watch, 5000);
@@ -143,7 +167,9 @@ export function useRoom(roomId: string, name: string | null) {
           case 'welcome':
             setYou(d.you);
             setRoom(d.room);
-            setChat(d.chat);
+            lostAt = 0;
+            // нашего последнего сообщения у сервера нет — значит, он перезапускался: свою историю не стираем
+            setChat((c) => (c.length && !d.chat.some((m: ChatMsg) => m.id === c[c.length - 1].id) ? [...c, ...d.chat].slice(-200) : d.chat));
             setStatus('open');
             break;
           case 'room':
@@ -171,6 +197,7 @@ export function useRoom(roomId: string, name: string | null) {
       sock.onclose = () => {
         clearInterval(pinger);
         if (closed) return;
+        lostAt ||= serverNow();
         setStatus('reconnecting');
         timer = window.setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
       };
