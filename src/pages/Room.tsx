@@ -1,14 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { expectedPos, useRoom, type PlayerState } from '../lib/room.ts';
-import { findYoutube, randomName, store, thumb, useInvite } from '../lib/util.ts';
+import { useRoom } from '../lib/room.ts';
+import { findYoutube, randomName, store, useInvite } from '../lib/util.ts';
 import { link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
 import { Chat } from '../components/Chat.tsx';
 import { Users } from '../components/Users.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { storyFrame, useVideoInfo, type Storyboard } from '../lib/videoInfo.ts';
+import { useVideoInfo } from '../lib/videoInfo.ts';
 import { Votes } from '../components/Votes.tsx';
 import { RoomCat } from '../components/RoomCat.tsx';
 
@@ -52,47 +52,6 @@ function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n:
     </div>,
     document.body,
   );
-}
-
-/** Подсветка из самого видео: кадр раскадровки YouTube на текущую секунду (кадр раз в ~2 с), размытый на всё окно.
-    Пиксели iframe чужого сайта не прочитать, поэтому берём кадры раскадровки. Нет раскадровки — светит обложка. */
-function Glow({ videoId, sb, player, serverNow, dur }: { videoId: string; sb: Storyboard | null; player: PlayerState; serverNow: () => number; dur: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const now = useRef({ player, serverNow, dur });
-  now.current = { player, serverNow, dur };
-  useEffect(() => {
-    const c = ref.current!;
-    const g = c.getContext('2d')!;
-    const imgs = new Map<string, HTMLImageElement>();
-    const img = (url: string) => {
-      let i = imgs.get(url);
-      if (!i) imgs.set(url, (i = Object.assign(new Image(), { src: url })));
-      return i.complete && i.naturalWidth ? i : null;
-    };
-    c.width = sb?.w ?? 320;
-    c.height = sb?.h ?? 180;
-    g.clearRect(0, 0, c.width, c.height);
-    // каждый тик дорисовываем нужный кадр полупрозрачно поверх прежнего — смена кадров плавно перетекает в любом браузере;
-    // ~30 тиков (3 с) кадр проступает целиком, дальше не рисуем: размытый слой на всё окно перерисовывать дорого
-    let key = '';
-    let left = 0;
-    const id = setInterval(() => {
-      const { player, serverNow, dur } = now.current;
-      const f = sb ? storyFrame(sb, expectedPos(player, serverNow()), dur) : { url: thumb(videoId), x: 0, y: 0 };
-      const i = img(f.url);
-      if (!i) return;
-      const k = `${f.url} ${f.x} ${f.y}`;
-      if (k !== key) [key, left] = [k, 30];
-      if (!left) return;
-      left--;
-      g.globalAlpha = 0.12;
-      if (sb) g.drawImage(i, f.x, f.y, sb.w, sb.h, 0, 0, c.width, c.height);
-      else g.drawImage(i, 0, 0, c.width, c.height);
-    }, 100);
-    return () => clearInterval(id);
-  }, [videoId, sb]);
-  // в портал: у .page есть transform, и position: fixed считался бы от страницы, а не от окна
-  return createPortal(<canvas ref={ref} className="room-glow" aria-hidden="true" />, document.body);
 }
 
 export function Room({ id }: { id: string }) {
@@ -256,9 +215,8 @@ export function Room({ id }: { id: string }) {
         </aside>
       </div>
 
-      {room.player.videoId && (
-        <Glow videoId={room.player.videoId} sb={info?.storyboard ?? null} player={room.player} serverNow={serverNow} dur={dur} />
-      )}
+      {/* подсветка — в портал: у .page есть transform, и position: fixed считался бы от страницы, а не от окна */}
+      {room.player.videoId && createPortal(<div className="room-glow" aria-hidden="true" />, document.body)}
       {renaming && <NameModal initial={name} onDone={saveName} onCancel={() => setRenaming(false)} />}
       {createPortal(
         <div className={toastOn ? 'toast px px-raised is-on' : 'toast px px-raised'} role="status" aria-live="polite">
