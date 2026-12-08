@@ -15,14 +15,26 @@ interface Props {
 /** Участники и настройки комнаты (настройки видит только ведущий). */
 export function Users({ room, you, myRole, send, onRename, onInvite, copied }: Props) {
   const [menu, setMenu] = useState<string | null>(null);
-  const [sureCrown, setSureCrown] = useState(false);
+  const [sure, setSure] = useState<'crown' | 'kick' | null>(null); // передать корону и выгнать — вторым нажатием
   const [sureDisband, setSureDisband] = useState(false); // «Распустить» — тоже вторым нажатием
   useEffect(() => {
     if (!sureDisband) return;
     const t = setTimeout(() => setSureDisband(false), 4000);
     return () => clearTimeout(t);
   }, [sureDisband]);
-  const creator = room.users.some((u) => u.creator && !!you && u.ids.includes(you)); // передача короны — со вторым нажатием
+  // меню участника закрывается кликом мимо и Esc: на телефоне ухода мыши нет
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: PointerEvent) => !(e.target as Element).closest('.u-menu, .u-more') && setMenu(null);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(null);
+    document.addEventListener('pointerdown', away);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', away);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
+  const creator = room.users.some((u) => u.creator && !!you && u.ids.includes(you));
   const [title, setTitle] = useState(room.settings.title);
   useEffect(() => setTitle(room.settings.title), [room.settings.title]);
   const leader = myRole === 'leader';
@@ -56,11 +68,11 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
               )}
               {me && (
                 <button className="u-more" onClick={onRename} title="Сменить ник" aria-label="Сменить ник">
-                  <Icon name="gear" size={14} />
+                  <Icon name="edit" size={14} />
                 </button>
               )}
               {canAct && (
-                <button className="u-more" onClick={() => (setMenu(menu === u.id ? null : u.id), setSureCrown(false))} aria-label={`Действия: ${u.name}`} aria-expanded={menu === u.id}>
+                <button className="u-more" onClick={() => (setMenu(menu === u.id ? null : u.id), setSure(null))} aria-label={`Действия: ${u.name}`} aria-expanded={menu === u.id}>
                   ⋯
                 </button>
               )}
@@ -73,18 +85,25 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
                   )}
                   {leader && (
                     <button
-                      className={sureCrown ? 'is-sure' : undefined}
+                      className={sure === 'crown' ? 'is-sure' : undefined}
                       onClick={() => {
-                        if (!sureCrown) return setSureCrown(true);
+                        if (sure !== 'crown') return setSure('crown');
                         send({ t: 'promote', uid: u.id, role: 'leader' });
                         setMenu(null);
                       }}
                     >
-                      <Icon name="crown" size={14} /> {sureCrown ? 'Точно передать? Нажми ещё раз' : 'Передать корону'}
+                      <Icon name="crown" size={14} /> {sure === 'crown' ? 'Точно передать? Нажми ещё раз' : 'Передать корону'}
                     </button>
                   )}
-                  <button className="is-bad" onClick={() => (send({ t: 'kick', uid: u.id }), setMenu(null))}>
-                    <Icon name="x" size={14} /> Выгнать
+                  <button
+                    className={sure === 'kick' ? 'is-bad is-sure' : 'is-bad'}
+                    onClick={() => {
+                      if (sure !== 'kick') return setSure('kick');
+                      send({ t: 'kick', uid: u.id });
+                      setMenu(null);
+                    }}
+                  >
+                    <Icon name="x" size={14} /> {sure === 'kick' ? 'Точно выгнать? Нажми ещё раз' : 'Выгнать'}
                   </button>
                 </div>
               )}

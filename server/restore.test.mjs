@@ -19,7 +19,7 @@ test('после перезапуска комната восстанавлив�
 
   const restore = {
     player: { videoId: 'dQw4w9WgXcQ', title: 'Песня', playing: true, pos: 42, rate: 1.5, rev: 7, item: 'abc' },
-    queue: [{ videoId: 'jNQXAC9IVRw', title: 'Зоопарк', by: 'Шепард' }, { videoId: '<script>', title: 'x' }, null],
+    queue: [{ videoId: 'jNQXAC9IVRw', title: 'Зоопарк', by: 'Шепард', color: '#b8a7f0' }, { videoId: 'aaaaaaaaaaa', title: 'y', color: 'url(x)' }, { videoId: '<script>', title: 'x' }, null],
     settings: { open: false, title: 'Киновечер' },
     was: { role: 'user' },
   };
@@ -27,7 +27,8 @@ test('после перезапуска комната восстанавлив�
   assert.equal(a.w.room.player.videoId, 'dQw4w9WgXcQ');
   assert.equal(a.w.room.player.rev, 8);
   assert.ok(a.w.room.player.pos >= 42 && a.w.room.player.pos < 44);
-  assert.deepEqual(a.w.room.queue.map((q) => q.videoId), ['jNQXAC9IVRw']);
+  assert.deepEqual(a.w.room.queue.map((q) => q.videoId), ['jNQXAC9IVRw', 'aaaaaaaaaaa']);
+  assert.deepEqual(a.w.room.queue.map((q) => q.color), ['#b8a7f0', undefined]); // цвет — только из палитры
   assert.equal(a.w.room.settings.title, 'Киновечер');
   assert.equal(a.w.chat.at(-1).text, 'Сервер обновился — комната восстановлена');
 

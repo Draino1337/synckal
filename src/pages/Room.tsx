@@ -160,8 +160,9 @@ export function Room({ id }: { id: string }) {
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
             <div className="now-row">
+              {/* без видео подпись не нужна: «ничего не играет» уже написано в самом плеере */}
               <div className="now">
-                {room.player.videoId ? (
+                {room.player.videoId && (
                   <>
                     <h2 className="now-title" title={room.player.title}>
                       {room.player.title}
@@ -171,8 +172,6 @@ export function Room({ id }: { id: string }) {
                       <Votes info={info} />
                     </div>
                   </>
-                ) : (
-                  <span className="label">Ничего не играет</span>
                 )}
               </div>
               <RoomCat

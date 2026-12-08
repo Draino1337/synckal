@@ -36,7 +36,7 @@ export function QueueAdd({ canControl, playing, send }: AddProps) {
         <input
           value={url}
           onChange={(e) => (setUrl(e.target.value), setBad(false))}
-          placeholder={canControl ? 'Вставь ссылку на YouTube' : 'Добавлять видео может ведущий'}
+          placeholder={canControl ? 'Вставь ссылку на YouTube' : 'Добавлять видео могут ведущий и модераторы'}
           disabled={!canControl}
           aria-label="Ссылка на видео YouTube"
           aria-invalid={bad}
@@ -48,7 +48,7 @@ export function QueueAdd({ canControl, playing, send }: AddProps) {
         <button type="submit" className="btn btn-primary btn-sm" disabled={!canControl || !url.trim()}>
           <Icon name="plus" /> В очередь
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing || !canControl} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Пропускать может ведущий'}>
+        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing || !canControl} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Пропускать могут ведущий и модераторы'}>
           <Icon name="skip" /> Скип
         </button>
       </div>
@@ -159,7 +159,7 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
                   {it.title}
                 </span>
                 <small>
-                  <i className="q-by" style={{ background: users.find((u) => u.name === it.by)?.color }} aria-hidden="true" />
+                  <i className="q-by" style={{ background: it.color ?? users.find((u) => u.name === it.by)?.color }} aria-hidden="true" />
                   {it.by === me ? 'ты' : it.by}
                 </small>
               </div>

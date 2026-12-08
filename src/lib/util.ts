@@ -83,7 +83,7 @@ export const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg
 export const WINTER = ((d) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 10))(new Date());
 
 const YT_RE = /(?:https?:\/\/)?(?:www\.|m\.|music\.)?(?:youtube\.com\/(?:watch\?[^\s]*v=|shorts\/|live\/|embed\/)|youtu\.be\/)[\w-]{11}[^\s]*/i;
-/** первая ссылка на YouTube в тексте (для кнопки «в плейлист» в чате) */
+/** первая ссылка на YouTube в тексте (для кнопки «в очередь» в чате) */
 export const findYoutube = (text: string) => text.match(YT_RE)?.[0] ?? null;
 
 /** код комнаты из того, что вставили в поле: код или ссылка вида …/r/код */

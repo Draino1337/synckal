@@ -134,7 +134,7 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
           );
         })}
         {/* одни «заходит в комнату» — тоже тишина: кот занимает место под ними */}
-        {chat.every((m) => m.sys) && (
+        {chat.every((m) => m.sys && !m.play) && (
           <div className="feed-empty">
             <pre aria-hidden="true">{' /\\_/\\\n( -.- )\n > ^ <'}</pre>
             <p>Здесь пока тихо. Напиши что-нибудь!</p>

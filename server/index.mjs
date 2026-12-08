@@ -375,7 +375,7 @@ function restore(room, r) {
   room.queue = (Array.isArray(r.queue) ? r.queue : [])
     .filter((it) => it && isVid(it.videoId))
     .slice(0, QUEUE_MAX)
-    .map((it) => ({ id: uid(10), videoId: it.videoId, title: clip(it.title, 200) || it.videoId, author: clip(it.author, 100), by: clip(it.by, 24), start: Math.min(num(it.start, 0), 24 * 3600) }));
+    .map((it) => ({ id: uid(10), videoId: it.videoId, title: clip(it.title, 200) || it.videoId, author: clip(it.author, 100), by: clip(it.by, 24), ...(COLORS.includes(it.color) && { color: it.color }), start: Math.min(num(it.start, 0), 24 * 3600) }));
   const p = r.player ?? {};
   if (isVid(p.videoId)) {
     room.player.rev = Math.min(num(p.rev, 0) | 0, 1e9); // rev продолжаем: иначе у клиентов совпал бы старый «ended»
@@ -411,7 +411,7 @@ const handlers = {
     // пока ждали oEmbed, комнату могли распустить, участника выгнать, права забрать, плейлист заполнить
     if (rooms.get(room.id) !== room || !room.members.has(m.id) || !room.canControl(m.cid)) return;
     if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
-    const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, start: parseStart(d.url) };
+    const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, color: m.color, start: parseStart(d.url) };
     if (d.mode === 'now' || !room.player.videoId) {
       room.playItem(item);
       room.say(`${m.name} включает «${item.title}»`, null, { vid: item.videoId, title: item.title, by: m.name });
@@ -448,7 +448,7 @@ const handlers = {
   clear(room, m) {
     if (!room.canControl(m.cid)) return deny(m);
     room.queue = [];
-    room.say(`${m.name} очищает плейлист`);
+    room.say(`${m.name} очищает очередь`);
     room.sync();
   },
   playItem(room, m, d) {

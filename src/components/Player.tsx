@@ -559,7 +559,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           <div className="pl-empty">
             <pre className="pl-tv" aria-hidden="true">{TV}</pre>
             <b>Пока ничего не играет</b>
-            <span>Вставь ссылку на YouTube в плейлист — видео включится у всех.</span>
+            <span>Вставь ссылку на YouTube сверху — видео включится у всех.</span>
           </div>
         )}
         {has && error !== null && (

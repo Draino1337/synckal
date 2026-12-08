@@ -20,6 +20,7 @@ export interface QueueItem {
   title: string;
   author: string;
   by: string;
+  color?: string; // цвет добавившего; в очередях, сохранённых до этого поля, его нет
   start: number;
 }
 export interface User {
