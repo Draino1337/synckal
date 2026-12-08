@@ -72,21 +72,22 @@ function Glow({ videoId, sb, player, serverNow, dur }: { videoId: string; sb: St
     c.width = sb?.w ?? 320;
     c.height = sb?.h ?? 180;
     g.clearRect(0, 0, c.width, c.height);
-    // каждый тик дорисовываем нужный кадр полупрозрачно поверх прежнего — смена кадров плавно перетекает в любом браузере
+    // каждый тик дорисовываем нужный кадр полупрозрачно поверх прежнего — смена кадров плавно перетекает в любом браузере;
+    // ~30 тиков (3 с) кадр проступает целиком, дальше не рисуем: размытый слой на всё окно перерисовывать дорого
+    let key = '';
+    let left = 0;
     const id = setInterval(() => {
       const { player, serverNow, dur } = now.current;
-      if (sb) {
-        const f = storyFrame(sb, expectedPos(player, serverNow()), dur);
-        const i = img(f.url);
-        if (!i) return;
-        g.globalAlpha = 0.12;
-        g.drawImage(i, f.x, f.y, sb.w, sb.h, 0, 0, c.width, c.height);
-      } else {
-        const i = img(thumb(videoId));
-        if (!i) return;
-        g.globalAlpha = 0.12;
-        g.drawImage(i, 0, 0, c.width, c.height);
-      }
+      const f = sb ? storyFrame(sb, expectedPos(player, serverNow()), dur) : { url: thumb(videoId), x: 0, y: 0 };
+      const i = img(f.url);
+      if (!i) return;
+      const k = `${f.url} ${f.x} ${f.y}`;
+      if (k !== key) [key, left] = [k, 30];
+      if (!left) return;
+      left--;
+      g.globalAlpha = 0.12;
+      if (sb) g.drawImage(i, f.x, f.y, sb.w, sb.h, 0, 0, c.width, c.height);
+      else g.drawImage(i, 0, 0, c.width, c.height);
     }, 100);
     return () => clearInterval(id);
   }, [videoId, sb]);

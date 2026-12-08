@@ -123,15 +123,11 @@ export function parseStoryboard(spec) {
 }
 
 async function watchPage(id) {
-  const get = (host) =>
-    fetch(`https://${host}/watch?v=${id}&hl=ru`, {
-      headers: { 'user-agent': UA, 'accept-language': 'ru,en;q=0.8', cookie: 'CONSENT=YES+1; SOCS=CAI' },
-      signal: AbortSignal.timeout(8000),
-    });
-  // адресу Render YouTube отвечает 429 на www; мобильная страница отдаёт ту же раскадровку и главы
-  let r = await get('www.youtube.com');
-  if (r.status === 429) r = await get('m.youtube.com');
-  if (!r.ok) throw new Error('watch ' + r.status + ' ' + r.url);
+  const r = await fetch('https://www.youtube.com/watch?v=' + id + '&hl=ru', {
+    headers: { 'user-agent': UA, 'accept-language': 'ru,en;q=0.8', cookie: 'CONSENT=YES+1; SOCS=CAI' },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error('watch ' + r.status);
   const html = await r.text();
   const spec = html.match(/"playerStoryboardSpecRenderer":\{"spec":"([^"]+)"/)?.[1]?.replace(/\\u0026/g, '&');
   const chapters = [];
@@ -147,9 +143,7 @@ async function watchPage(id) {
     chapters.push({ t, title: clip(title, 100) });
   }
   chapters.sort((a, b) => a.t - b.t);
-  // TEMP диагностика: почему на Render нет раскадровки
-  const why = spec ? undefined : `${r.status} ${r.url} len=${html.length} ` + (html.match(/"playabilityStatus":\{"status":"[A-Z_]+"(,"reason":"[^"]{0,120})?/)?.[0] ?? 'no-playability');
-  return { storyboard: parseStoryboard(spec), chapters, why };
+  return { storyboard: parseStoryboard(spec), chapters };
 }
 
 async function votes(id) {
@@ -185,7 +179,6 @@ async function loadInfo(id) {
   return {
     storyboard: page.status === 'fulfilled' ? page.value.storyboard : null,
     chapters: page.status === 'fulfilled' ? page.value.chapters : [],
-    why: page.status === 'fulfilled' ? page.value.why : String(page.reason?.message ?? page.reason), // TEMP
     sponsor: sb.status === 'fulfilled' ? sb.value : [],
     ...(v.status === 'fulfilled' ? v.value : { likes: null, dislikes: null, views: null }),
   };
