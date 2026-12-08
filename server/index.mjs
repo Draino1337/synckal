@@ -123,11 +123,15 @@ export function parseStoryboard(spec) {
 }
 
 async function watchPage(id) {
-  const r = await fetch('https://www.youtube.com/watch?v=' + id + '&hl=ru', {
-    headers: { 'user-agent': UA, 'accept-language': 'ru,en;q=0.8', cookie: 'CONSENT=YES+1; SOCS=CAI' },
-    signal: AbortSignal.timeout(8000),
-  });
-  if (!r.ok) throw new Error('watch ' + r.status);
+  const get = (host) =>
+    fetch(`https://${host}/watch?v=${id}&hl=ru`, {
+      headers: { 'user-agent': UA, 'accept-language': 'ru,en;q=0.8', cookie: 'CONSENT=YES+1; SOCS=CAI' },
+      signal: AbortSignal.timeout(8000),
+    });
+  // адресу Render YouTube отвечает 429 на www; мобильная страница отдаёт ту же раскадровку и главы
+  let r = await get('www.youtube.com');
+  if (r.status === 429) r = await get('m.youtube.com');
+  if (!r.ok) throw new Error('watch ' + r.status + ' ' + r.url);
   const html = await r.text();
   const spec = html.match(/"playerStoryboardSpecRenderer":\{"spec":"([^"]+)"/)?.[1]?.replace(/\\u0026/g, '&');
   const chapters = [];
