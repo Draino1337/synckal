@@ -592,3 +592,18 @@ a {
     animation: none;
   }
 }
+
+/* текст из index.html до запуска приложения (для поисковиков без JS); человек видит его миг, пока грузится скрипт */
+.shell {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  min-height: 100vh;
+  padding: 16px;
+  color: var(--dim);
+  text-align: center;
+}
+.shell h1 {
+  color: var(--ink);
+  font: 400 32px/1.1 var(--dot);
+}

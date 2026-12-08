@@ -107,9 +107,9 @@ export function Room({ id }: { id: string }) {
 
   useEffect(() => {
     const t = room?.player.title;
-    document.title = (missed ? `(${missed}) ` : '') + (t ? `▶ ${t} · ` : '') + (room?.settings.title || `Комната ${id}`) + ' · synckal';
+    document.title = (missed ? `(${missed}) ` : '') + (t ? `▶ ${t} · ` : '') + (room?.settings.title || `Комната ${id}`) + ' · divan.watch';
     return () => {
-      document.title = 'synckal — смотрим YouTube вместе';
+      document.title = 'divan.watch — смотрим YouTube вместе';
     };
   }, [room?.player.title, room?.settings.title, id, missed]);
 

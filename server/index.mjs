@@ -594,6 +594,8 @@ const MIME = {
   '.ico': 'image/x-icon',
   '.json': 'application/json',
   '.webp': 'image/webp',
+  '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 // плеер — iframe API YouTube, обложки и раскадровки — i.ytimg.com; frame-ancestors запрещает встраивать сайт в чужой iframe
@@ -615,17 +617,17 @@ const plural = (n, one, few, many) => {
 /** Превью ссылки /r/<код> в мессенджерах: название комнаты, что играет, сколько внутри, обложка видео. */
 function roomPreview(html, id) {
   const r = rooms.get(id);
-  const title = (r?.settings.title || `Комната ${id}`) + ' · synckal';
+  const title = (r?.settings.title || `Комната ${id}`) + ' · divan.watch';
   let desc = 'Заходи — смотрим YouTube вместе. Пауза и перемотка у всех сразу.';
   if (r?.player.videoId) {
     const n = new Set([...r.members.values()].map((m) => m.cid)).size;
     desc = `Сейчас: «${r.player.title}»` + (n ? ` · ${n} ${plural(n, 'человек смотрит', 'человека смотрят', 'человек смотрят')}` : '') + '. Заходи!';
   }
-  const tags = `<meta property="og:url" content="https://divan.watch/r/${id}" />` +
-    (r?.player.videoId
-      ? `<meta property="og:image" content="https://i.ytimg.com/vi/${r.player.videoId}/hqdefault.jpg" /><meta name="twitter:card" content="summary_large_image" />`
-      : '');
+  const tags = `<meta name="robots" content="noindex" />`;
   return html
+    .replace(/(<meta property="og:url" content=")[^"]*/, (_, a) => a + `https://divan.watch/r/${id}`)
+    // играет видео — вместо общей картинки сайта его обложка
+    .replace(/(<meta property="og:image" content=")[^"]*/, (_, a) => a + (r?.player.videoId ? `https://i.ytimg.com/vi/${r.player.videoId}/hqdefault.jpg` : 'https://divan.watch/og.png'))
     // замена функцией: «$10» в названии иначе читается как шаблон replace
     .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
     .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + esc(title))
@@ -690,7 +692,12 @@ function handle(req, res) {
   }
   if (!(file + path.sep).startsWith(DIST + path.sep)) return json(res, 400, { error: 'bad path' });
   fs.stat(file, (err, st) => {
-    if (err || !st.isFile()) file = path.join(DIST, 'index.html');
+    // незнакомый адрес — та же страница (приложение покажет «не найдено»), но с кодом 404 для поисковиков
+    let status = 200;
+    if (err || !st.isFile()) {
+      file = path.join(DIST, 'index.html');
+      if (url.pathname !== '/' && !/^\/r\/[a-z0-9-]{3,32}\/?$/.test(url.pathname)) status = 404;
+    }
     fs.readFile(file, (err2, data) => {
       if (err2) {
         res.writeHead(500, { 'content-type': 'text/plain; charset=utf-8' });
@@ -699,8 +706,10 @@ function handle(req, res) {
       const ext = path.extname(file);
       const rm = ext === '.html' && url.pathname.match(/^\/r\/([a-z0-9-]{3,32})\/?$/);
       if (rm) data = roomPreview(data.toString(), rm[1]);
-      res.writeHead(200, {
+      res.writeHead(status, {
         'content-type': MIME[ext] ?? 'application/octet-stream',
+        // комнаты — личные: в поиск не пускаем, а превью в мессенджерах это не мешает
+        ...(rm && { 'x-robots-tag': 'noindex' }),
         'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
       });
       res.end(data);
@@ -829,4 +838,4 @@ if (process.env.RENDER_EXTERNAL_URL) {
   setInterval(() => fetch(process.env.RENDER_EXTERNAL_URL + '/api/rooms', { signal: AbortSignal.timeout(10_000) }).catch(() => {}), 10 * 60_000);
 }
 
-server.listen(PORT,() => console.log(`synckal: http://localhost:${PORT}`));
+server.listen(PORT,() => console.log(`divan.watch: http://localhost:${PORT}`));

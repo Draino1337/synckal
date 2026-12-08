@@ -21,7 +21,7 @@ test('кривой ввод не роняет сервер', async (t) => {
 
   assert.match(await raw('GET // HTTP/1.1'), / 400 /);
   assert.match(await raw('GET /%00 HTTP/1.1'), / 400 /);
-  assert.match(await raw('GET /../dist2/x HTTP/1.1'), / (200|400) /);
+  assert.match(await raw('GET /../dist2/x HTTP/1.1'), / (400|404) /);
 
   const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
   await new Promise((r) => ws.on('open', r));
@@ -40,4 +40,9 @@ test('кривой ввод не роняет сервер', async (t) => {
   assert.equal(srv.exitCode, null);
   const r = await fetch(`http://127.0.0.1:${PORT}/api/rooms`);
   assert.equal(r.status, 200);
+  // незнакомый адрес — не «200, всё хорошо» (404, или 500, если фронтенд не собран); комната и главная — не 404
+  const st = async (p) => (await fetch(`http://127.0.0.1:${PORT}${p}`)).status;
+  assert.notEqual(await st('/no-such-page'), 200);
+  assert.notEqual(await st('/r/abc'), 404);
+  assert.notEqual(await st('/'), 404);
 });
