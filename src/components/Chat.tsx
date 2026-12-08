@@ -40,6 +40,7 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
   const [emo, setEmo] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const sentAt = useRef(0); // сервер молча выбрасывает сообщение через < 350 мс после прошлого — такое не шлём, текст остаётся в поле
 
   useEffect(() => {
     const el = list.current;
@@ -71,6 +72,14 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
     });
   };
 
+  // подряд идущие «добавляет в очередь» одного человека — одной строкой, названия во всплывающей подсказке
+  const rows: (ChatMsg & { titles?: string[] })[] = [];
+  for (const m of chat) {
+    const last = rows[rows.length - 1];
+    if (m.add && last?.add?.uid === m.add.uid) rows[rows.length - 1] = { ...m, titles: [...(last.titles ?? [last.add.title]), m.add.title] };
+    else rows.push(m);
+  }
+
   return (
     <div className="chat">
       <div
@@ -81,7 +90,7 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
-        {chat.map((m, i) => {
+        {rows.map((m, i) => {
           if (m.play)
             return (
               <div key={m.id} className="msg-play px px-well">
@@ -97,12 +106,12 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
           if (m.sys)
             return (
               <p key={m.id} className="msg-sys">
-                <span>
-                  {m.text} · {hhmm(m.ts)}
+                <span title={m.titles?.join('\n')}>
+                  {m.titles ? `${m.add!.by} добавляет ${m.titles.length} видео` : m.text} · {hhmm(m.ts)}
                 </span>
               </p>
             );
-          const prev = chat[i - 1];
+          const prev = rows[i - 1];
           const head = !prev || prev.sys || prev.uid !== m.uid || m.ts - prev.ts > GROUP_MS;
           const me = m.uid === you;
           const yt = canControl ? findYoutube(m.text) : null;
@@ -147,7 +156,8 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
         onSubmit={(e) => {
           e.preventDefault();
           const t = text.trim();
-          if (!t) return;
+          if (!t || Date.now() - sentAt.current < 500) return;
+          sentAt.current = Date.now();
           send({ t: 'chat', text: t });
           setText('');
           setEmo(false);

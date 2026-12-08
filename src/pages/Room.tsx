@@ -14,9 +14,16 @@ import { RoomCat } from '../components/RoomCat.tsx';
 
 function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n: string) => void; onCancel?: () => void }) {
   const [name, setName] = useState(initial);
+  // смену ника закрывают Esc и клик мимо окна; первый вход без ника закрыть нельзя
+  useEffect(() => {
+    if (!onCancel) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, [onCancel]);
   // в портал: у .page есть transform, и position: fixed внутри неё считался бы от страницы, а не от окна
   return createPortal(
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="nm-h">
+    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="nm-h" onPointerDown={(e) => e.target === e.currentTarget && onCancel?.()}>
       <form
         className="modal-box px px-raised"
         onSubmit={(e) => {

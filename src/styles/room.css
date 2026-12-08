@@ -79,9 +79,10 @@
   .now-row {
     min-height: 59px; /* как с названием и лайками — без видео высота не прыгает */
   }
-  /* поле ссылки — всегда одна строка, иначе высота «поедет» */
+  /* поле ссылки — всегда одна строка той же высоты, что с кнопками (у гостя их нет), иначе высота «поедет» */
   .room-play .q-add {
     flex-wrap: nowrap;
+    min-height: 44px;
   }
   .room-play .q-add .q-field {
     flex: 1 1 0;
@@ -959,9 +960,15 @@ button.q-thumb:focus-visible svg {
 .u-acts .btn-danger {
   margin-top: 0;
 }
+/* шапка «В комнате»: у ведущего справа кнопка настроек — не выше строки, чтобы шапка не росла */
 .chat-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  height: 14px;
+}
+.u-more.is-on {
+  color: var(--a-ink);
 }
 .u-list {
   display: grid;

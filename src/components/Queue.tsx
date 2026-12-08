@@ -44,14 +44,17 @@ export function QueueAdd({ canControl, playing, send }: AddProps) {
         />
         {bad && <span className="q-bad">не YouTube</span>}
       </label>
-      <div className="q-modes">
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!canControl || !url.trim()}>
-          <Icon name="plus" /> В очередь
-        </button>
-        <button type="button" className="btn btn-ghost btn-sm" disabled={!playing || !canControl} onClick={() => send({ t: 'skip' })} title={canControl ? 'Следующее видео' : 'Пропускать могут ведущий и модераторы'}>
-          <Icon name="skip" /> Скип
-        </button>
-      </div>
+      {/* гостю без прав кнопки ни к чему: подсказка в поле уже говорит, кто может добавлять */}
+      {canControl && (
+        <div className="q-modes">
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!url.trim()}>
+            <Icon name="plus" /> В очередь
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!playing} onClick={() => send({ t: 'skip' })} title="Следующее видео">
+            <Icon name="skip" /> Скип
+          </button>
+        </div>
+      )}
     </form>
   );
 }

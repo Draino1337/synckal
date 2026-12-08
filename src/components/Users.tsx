@@ -15,6 +15,7 @@ interface Props {
 /** Участники и настройки комнаты (настройки видит только ведущий). */
 export function Users({ room, you, myRole, send, onRename, onInvite, copied }: Props) {
   const [menu, setMenu] = useState<string | null>(null);
+  const [setOn, setSetOn] = useState(false); // настройки ведущего свёрнуты: нужны редко, а место отнимают у чата
   const [sure, setSure] = useState<'crown' | 'kick' | null>(null); // передать корону и выгнать — вторым нажатием
   const [sureDisband, setSureDisband] = useState(false); // «Распустить» — тоже вторым нажатием
   useEffect(() => {
@@ -44,9 +45,15 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
     <section className="users px">
       <div className="chat-head">
         <span className="label">В комнате · {room.users.length}</span>
+        {leader && (
+          <button className={setOn ? 'u-more is-on' : 'u-more'} onClick={() => setSetOn((v) => !v)} title="Настройки комнаты" aria-label="Настройки комнаты" aria-expanded={setOn}>
+            <Icon name="gear" size={14} />
+          </button>
+        )}
       </div>
       <ul className="u-list">
-        {room.users.map((u) => {
+        {/* себя — первым, остальные по порядку входа */}
+        {[...room.users].sort((a, b) => Number(!!you && b.ids.includes(you)) - Number(!!you && a.ids.includes(you))).map((u) => {
           const me = !!you && u.ids.includes(you);
           const canAct = !me && (leader || (staff && u.role === 'user'));
           return (
@@ -113,7 +120,7 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
       </ul>
 
       {leader ? (
-        <div className="set">
+        setOn && <div className="set">
           <span className="label">Настройки</span>
           <label className="tgl">
             <input type="checkbox" checked={room.settings.open} onChange={(e) => send({ t: 'settings', open: e.target.checked })} />

@@ -344,9 +344,10 @@ class Room {
       this.sync();
     }, Math.max(0, ((seg[0] - pos) / p.rate) * 1000));
   }
-  /** play — что включили: клиент рисует карточку с обложкой; старые клиенты покажут text */
-  say(text, from, play) {
-    const msg = { id: uid(10), ts: now(), text, ...(from ? { uid: from.id, name: from.name, color: from.color } : { sys: true }), ...(play && { play }) };
+  /** play — что включили: клиент рисует карточку с обложкой; add — что добавили в очередь: клиент склеивает
+      подряд идущие добавления одного человека в одну строку. Старые клиенты покажут text */
+  say(text, from, play, add) {
+    const msg = { id: uid(10), ts: now(), text, ...(from ? { uid: from.id, name: from.name, color: from.color } : { sys: true }), ...(play && { play }), ...(add && { add }) };
     this.chat.push(msg);
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
     this.broadcast({ t: 'chat', msg });
@@ -400,7 +401,7 @@ const handlers = {
     if (!room.canControl(m.cid)) return deny(m);
     const videoId = parseVideoId(d.url);
     if (!videoId) return room.send(m.ws, { t: 'error', text: 'Не похоже на ссылку YouTube' });
-    if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
+    if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Очередь переполнена' });
     if (!addLimit(m.ip)) return room.send(m.ws, { t: 'error', text: 'Слишком много видео подряд — подожди пару секунд' });
     // запросы к oEmbed идут параллельно, а результат ждёт своей очереди за предыдущими добавлениями
     const metaP = videoMeta(videoId);
@@ -410,7 +411,7 @@ const handlers = {
     if (!meta) return room.send(m.ws, { t: 'error', text: 'Видео недоступно или приватное' });
     // пока ждали oEmbed, комнату могли распустить, участника выгнать, права забрать, плейлист заполнить
     if (rooms.get(room.id) !== room || !room.members.has(m.id) || !room.canControl(m.cid)) return;
-    if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Плейлист переполнен' });
+    if (room.queue.length >= QUEUE_MAX) return room.send(m.ws, { t: 'error', text: 'Очередь переполнена' });
     const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, color: m.color, start: parseStart(d.url) };
     if (d.mode === 'now' || !room.player.videoId) {
       room.playItem(item);
@@ -418,7 +419,7 @@ const handlers = {
     } else {
       if (d.mode === 'next') room.queue.unshift(item);
       else room.queue.push(item);
-      room.say(`${m.name} добавляет «${item.title}»${d.mode === 'next' ? ' следующим' : ''}`);
+      room.say(`${m.name} добавляет «${item.title}»${d.mode === 'next' ? ' следующим' : ''}`, null, null, d.mode === 'next' ? null : { uid: m.id, by: m.name, title: item.title });
     }
     room.sync();
   },

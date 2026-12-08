@@ -47,6 +47,7 @@ export interface ChatMsg {
   name?: string;
   color?: string;
   play?: { vid: string; title: string; by: string }; // «включает» — карточка с обложкой
+  add?: { uid: string; by: string; title: string }; // «добавляет в очередь» — подряд идущие склеиваются
 }
 
 /** кто-то в комнате погладил котика; n растёт с каждым поглаживанием */
