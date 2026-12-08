@@ -143,7 +143,9 @@ async function watchPage(id) {
     chapters.push({ t, title: clip(title, 100) });
   }
   chapters.sort((a, b) => a.t - b.t);
-  return { storyboard: parseStoryboard(spec), chapters };
+  // TEMP диагностика: почему на Render нет раскадровки
+  const why = spec ? undefined : `${r.status} ${r.url} len=${html.length} ` + (html.match(/"playabilityStatus":\{"status":"[A-Z_]+"(,"reason":"[^"]{0,120})?/)?.[0] ?? 'no-playability');
+  return { storyboard: parseStoryboard(spec), chapters, why };
 }
 
 async function votes(id) {
@@ -179,6 +181,7 @@ async function loadInfo(id) {
   return {
     storyboard: page.status === 'fulfilled' ? page.value.storyboard : null,
     chapters: page.status === 'fulfilled' ? page.value.chapters : [],
+    why: page.status === 'fulfilled' ? page.value.why : String(page.reason?.message ?? page.reason), // TEMP
     sponsor: sb.status === 'fulfilled' ? sb.value : [],
     ...(v.status === 'fulfilled' ? v.value : { likes: null, dislikes: null, views: null }),
   };

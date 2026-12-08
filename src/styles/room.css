@@ -23,20 +23,22 @@
 .room-stage {
   position: relative;
 }
-/* подсветка: сильно размытая обложка ролика рассеивается светом по всему сайту, ярче всего — вокруг плеера
-   (как «эффект присутствия» на YouTube). Слой на всё окно позади страницы, поверх звёзд; края размытия
-   вынесены за окно, поэтому обрыва нет. Chrome при смене видео плавно перетекает в новую обложку */
+/* подсветка: сильно размытый текущий кадр ролика рассеивается светом по всему сайту, ярче всего — вокруг плеера
+   (как «эффект присутствия» на YouTube). Холст на всё окно позади страницы, поверх звёзд; края размытия
+   вынесены за окно, поэтому обрыва нет */
 .room-glow {
   position: fixed;
-  inset: -15vmax;
+  top: -15vmax;
+  left: -15vmax;
+  width: calc(100% + 30vmax);
+  height: calc(100% + 30vmax);
   z-index: -1;
-  background: center / cover no-repeat;
+  object-fit: cover;
   filter: blur(90px) saturate(1.6);
   opacity: 0.45;
   pointer-events: none;
   -webkit-mask: radial-gradient(ellipse 60% 60% at 42% 48%, #000 25%, transparent);
   mask: radial-gradient(ellipse 60% 60% at 42% 48%, #000 25%, transparent);
-  transition: background-image 0.8s;
 }
 .room-warn {
   position: absolute;
