@@ -969,7 +969,7 @@ export function Den({ channels }: { channels: Channel[] | null }) {
           sp[i * 4] = 10;
           sp[i * 4 + 1] = 10;
           sp[i * 4 + 2] = 12;
-          sp[i * 4 + 3] = inside && f !== SCREEN_ID ? 255 : 0;
+          sp[i * 4 + 3] = inside && f !== 0 && f !== SCREEN_ID ? 255 : 0;
         }
       cctx.putImageData(cimg, 0, 0);
       sctx2.putImageData(simg, 0, 0);

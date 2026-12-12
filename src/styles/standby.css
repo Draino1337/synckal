@@ -1,0 +1,287 @@
+/* Экран ожидания. Размеры зависят от плеера, включая режим на весь экран. */
+.pl-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background: #0b0a15;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  pointer-events: none;
+}
+.night-sky,
+.night-sky canvas,
+.night-sky::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.night-sky {
+  overflow: hidden;
+  z-index: -1;
+}
+.night-sky canvas {
+  image-rendering: pixelated;
+}
+.night-sky::after {
+  content: '';
+  background:
+    radial-gradient(ellipse 40% 44% at 50% 36%, #a071ff21, transparent 80%), radial-gradient(ellipse 35% 37% at 50% 72%, #120e2999, transparent),
+    radial-gradient(ellipse 77% 80% at center, transparent 48%, #0605128a), repeating-linear-gradient(transparent 0 2px, #05041320 2px 3px);
+}
+.night-spark {
+  position: absolute;
+  width: clamp(1px, 0.22cqw, 4px);
+  aspect-ratio: 1;
+  background: #f5eaff;
+  color: #b498ff;
+  box-shadow:
+    0 -2px,
+    0 2px,
+    -2px 0,
+    2px 0,
+    0 0 8px 3px #af94ff55;
+  animation: twinkle 4.6s steps(5) infinite;
+}
+.night-spark:nth-of-type(3n + 1) {
+  color: #ffd7a4;
+}
+.night-spark:nth-of-type(3n) {
+  animation-duration: 3s;
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.24;
+    scale: 0.6;
+  }
+  42%,
+  60% {
+    opacity: 0.88;
+    scale: 1;
+  }
+  50% {
+    opacity: 1;
+    scale: 1.5;
+  }
+}
+.meteor {
+  position: absolute;
+  top: 7%;
+  left: 86%;
+  width: 12cqw;
+  height: max(1px, 0.16cqw);
+  background: linear-gradient(to right, #fff 1%, #c3a5ff 2%, transparent);
+  rotate: -30deg;
+  opacity: 0;
+  animation: night-streak 11s -6s linear infinite;
+}
+@keyframes night-streak {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  1% {
+    opacity: 1;
+  }
+  7%,
+  100% {
+    opacity: 0;
+    transform: translateX(-30cqw);
+  }
+}
+
+.standby {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-bottom: 2cqh;
+  gap: min(3.7cqh, 28px);
+}
+.standby-cat {
+  width: min(27cqw, 48cqh, 340px);
+  line-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  position: relative;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.cat-tv {
+  width: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 2.5cqw #955cff33);
+}
+.crt-play {
+  filter: drop-shadow(0 0 3px #bd96ff);
+  animation: crt-glow 3s ease-in-out infinite;
+}
+.tabby-body {
+  transform-origin: 65px 23px;
+  animation: nap 3.6s steps(3) infinite;
+}
+.tabby-tail {
+  transform-origin: 84px 24px;
+  animation: swish 5s steps(5) infinite;
+}
+.cat-zzz {
+  animation: doze 4s steps(7) infinite;
+}
+.cat-heart,
+.eyes-open {
+  opacity: 0;
+}
+.standby-cat.is-awake :is(.eyes-closed, .cat-zzz) {
+  opacity: 0;
+  animation: none;
+}
+.standby-cat.is-awake :is(.eyes-open, .cat-heart) {
+  opacity: 1;
+}
+.standby-cat.is-awake .cat-heart {
+  animation: affection 1.3s steps(4) infinite;
+}
+.standby-cat.is-awake .tabby-tail {
+  animation-duration: 1.6s;
+}
+@keyframes nap {
+  50% {
+    transform: scaleY(1.12);
+  }
+}
+@keyframes swish {
+  0%,
+  36%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  52% {
+    transform: rotate(-11deg);
+  }
+  66% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes doze {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  18%,
+  68% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 0;
+    transform: translate(-3px, -5px);
+  }
+}
+@keyframes affection {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes crt-glow {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+.standby-title {
+  font: 800 min(5.4cqw, 9.6cqh, 76px)/1.12 var(--font);
+  color: #f6f3ff;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+}
+.standby-title .glitch {
+  pointer-events: auto;
+  color: #cbb4ff;
+  --d: 4px;
+  --s: 3px;
+}
+.standby-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(10px, 1.7cqw, 24px);
+  margin-top: 1cqh;
+  pointer-events: auto;
+}
+.standby-actions .btn {
+  --off: 4px;
+  margin: 0;
+  height: clamp(38px, 5.5cqw, 56px);
+  width: clamp(168px, 22cqw, 236px);
+  padding: 0 8px;
+  font-size: clamp(13px, 1.65cqw, 17px);
+  font-weight: 700;
+}
+.standby-actions .btn-ghost {
+  --rim: #8971b4;
+  --fill: #1e1835;
+  color: #f5eeff;
+}
+.standby-actions .btn-ghost svg {
+  color: #c7afff;
+}
+.standby-actions .btn-ghost:hover {
+  --rim: #d8c7fc;
+  --fill: #302550;
+}
+.standby-note {
+  color: var(--a-ink);
+  font-size: clamp(12px, 1.8cqw, 17px);
+  max-width: 82cqw;
+}
+
+@container (width < 780px) {
+  .standby-title .glitch {
+    --d: 3px;
+    --s: 2.35px;
+  }
+}
+@container (width < 540px) {
+  .standby {
+    gap: 3cqh;
+    padding-bottom: 1cqh;
+  }
+  .standby-cat {
+    width: min(31cqw, 48cqh);
+  }
+  .standby-title {
+    font-size: min(6.6cqw, 12cqh);
+  }
+  .standby-title .glitch {
+    --d: 2px;
+    --s: 1.6px;
+  }
+  .standby-actions .btn {
+    --c: 3px;
+    --off: 3px;
+    width: min(42cqw, 172px);
+    height: clamp(32px, 10cqw, 42px);
+    font-size: clamp(11px, 3.4cqw, 14px);
+    gap: 5px;
+    padding: 0 3px;
+  }
+  .standby-actions svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+@container (width < 310px) {
+  .standby-actions svg {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-empty *,
+  .pl-empty *::before,
+  .pl-empty *::after {
+    animation: none !important;
+  }
+}

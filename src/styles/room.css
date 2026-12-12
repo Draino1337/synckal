@@ -430,7 +430,6 @@
   image-rendering: pixelated;
   pointer-events: none;
 }
-.pl-empty,
 .pl-msg {
   position: absolute;
   inset: 0;
@@ -441,32 +440,12 @@
   gap: 10px;
   padding: 24px;
   text-align: center;
-  background:
-    radial-gradient(60% 60% at 50% 45%, rgba(184, 167, 240, 0.08), transparent 70%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px),
-    var(--bg);
-  pointer-events: none;
-}
-.pl-msg {
   pointer-events: auto;
   background: rgba(5, 5, 8, 0.86);
 }
-.pl-empty b,
 .pl-msg b {
   font: 400 clamp(18px, 2.4vw, 26px)/1.15 var(--dot);
   letter-spacing: -1px;
-}
-.pl-empty span {
-  max-width: 380px;
-  color: var(--muted);
-  font-size: 14px;
-}
-.pl-tv {
-  margin: 0 0 6px;
-  color: var(--a);
-  font: 700 13px/13px var(--mono);
-  text-align: left;
-  animation: bob 2.4s steps(2) infinite;
 }
 .pl-unblock {
   position: absolute;
@@ -1766,5 +1745,69 @@ button.q-thumb:focus-visible svg {
   }
   .q-n {
     display: none;
+  }
+}
+
+.rooms-failed,
+.empty-acts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.rooms-failed,
+.empty-acts {
+  flex-wrap: wrap;
+}
+.rooms-failed {
+  color: var(--b-ink);
+}
+.empty-acts {
+  justify-content: center;
+}
+@media (max-width: 480px) {
+  .room-play .q-modes .btn {
+    padding: 0 4px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .room-play .q-modes svg {
+    display: none;
+  }
+  .empty-acts .btn {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  .chat-form input {
+    font-size: 16px;
+  }
+  .chat-form {
+    scroll-margin-bottom: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-text,
+  .hero-cta,
+  .join {
+    min-width: 0;
+  }
+  .hero-h {
+    font-size: min(9.7vw, 40px);
+  }
+}
+
+@media (max-width: 420px) {
+  .pl-total {
+    display: none;
+  }
+  .pl-rate {
+    font-size: 11px;
+  }
+  .pl-btn {
+    min-width: 30px;
+    padding: 0 4px;
+  }
+  .pl-time {
+    font-size: 11px;
   }
 }

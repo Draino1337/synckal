@@ -31,6 +31,7 @@ export function ScatterWord({ text }: { text: string }) {
   useEffect(() => {
     const el = ref.current!;
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const layer = el.closest<HTMLElement>('.pl-empty') ?? document.body;
     const inner = el.querySelector<HTMLElement>('span[aria-hidden]')!;
 
     let cv: HTMLCanvasElement | null = null;
@@ -95,14 +96,15 @@ export function ScatterWord({ text }: { text: string }) {
       cv.className = 'scatter';
       cv.width = Math.ceil((w + MARGIN * 2) * dpr);
       cv.height = Math.ceil((h + MARGIN * 2) * dpr);
+      const origin = layer === document.body ? { left: -window.scrollX, top: -window.scrollY } : layer.getBoundingClientRect();
       Object.assign(cv.style, {
-        left: `${r.left + window.scrollX - MARGIN}px`,
-        top: `${r.top + window.scrollY - MARGIN}px`,
+        left: `${r.left - origin.left - MARGIN}px`,
+        top: `${r.top - origin.top - MARGIN}px`,
         width: `${cv.width / dpr}px`,
         height: `${cv.height / dpr}px`,
       });
       ctx = cv.getContext('2d')!;
-      document.body.appendChild(cv);
+      layer.appendChild(cv);
     };
 
     const draw = () => {

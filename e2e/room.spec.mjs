@@ -170,7 +170,7 @@ test('ошибка списка, повтор, старая ссылка и ск
   expect((await (await page.request.get('/api/rooms')).json()).rooms.some((r) => r.id === id)).toBe(false);
 });
 
-test('мобильная очередь, пакет ссылок, поиск и импорт', async ({ browser, baseURL }, testInfo) => {
+test('мобильная очередь без импорта и перестановка видео', async ({ browser, baseURL }, testInfo) => {
   const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await setup(page, 'Анна');
   await page.goto('/');
@@ -183,16 +183,9 @@ test('мобильная очередь, пакет ссылок, поиск и 
   const fits = await page.locator('.pl-row').evaluate((el) => el.scrollWidth <= el.clientWidth);
   expect(fits).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('empty.png') });
-  await page.getByText('Импорт', { exact: true }).click();
-  await page
-    .getByLabel('Список ссылок')
-    .fill('aaaaaaaaaaa bbbbbbbbbbb ccccccccccc ошибка ddddddddddd eeeeeeeeeee fffffffffff ggggggggggg неверно hhhhhhhhhhh');
-  await expect(page.getByText('Неверная ссылка')).toHaveCount(2);
-  await page.screenshot({ path: testInfo.outputPath('import.png') });
-  await page.getByText('Добавить выбранные').click();
-  await expect(page.getByLabel('Список ссылок')).toHaveValue('ошибка\nневерно');
-  await page.getByLabel('Закрыть', { exact: true }).click();
-  await expect(page.locator('.feed-tab em')).toHaveText('7');
+  await expect(page.getByText('Импорт', { exact: true })).toHaveCount(0);
+  for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd']) await add(page, id);
+  await expect(page.locator('.feed-tab em')).toHaveText('3');
   await page.getByRole('tab', { name: /Очередь/ }).click();
   const titles = page.locator('.q-title');
   await expect(titles.nth(2)).toHaveText('ddddddddddd');
@@ -200,19 +193,6 @@ test('мобильная очередь, пакет ссылок, поиск и 
   await expect(titles.nth(1)).toHaveText('ddddddddddd');
   await page.screenshot({ path: testInfo.outputPath('queue.png') });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
-  await page.getByText('Импорт', { exact: true }).click();
-  await page.getByText('Поиск', { exact: true }).click();
-  await page.getByLabel('Запрос').fill('котик');
-  await page.getByText('Найти', { exact: true }).click();
-  await page.getByText(/Результат/).click();
-  await page.getByText('Добавить выбранные').click();
-  await expect(titles.last()).toHaveText('sssssssssss');
-  await page.getByText('Импорт', { exact: true }).click();
-  await page.getByText('Плейлист', { exact: true }).click();
-  await page.getByLabel('Ссылка на плейлист').fill('https://www.youtube.com/playlist?list=PLtest');
-  await page.getByText('Загрузить', { exact: true }).click();
-  await page.getByText('Добавить выбранные').click();
-  await expect(titles.last()).toHaveText('ppppppppppp');
   await page.close();
 });
 
@@ -268,4 +248,49 @@ test('после ухода ведущего зритель завершает �
   await expect(guest.locator('.now-title')).toHaveText('bbbbbbbbbbb');
   await expect(guest.locator('.feed-tab em')).toHaveText('1');
   await guest.close();
+});
+
+test('заставка, приглашение и переход из полноэкранного режима к ссылке', async ({ page }) => {
+  await setup(page, 'Аня');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = async (value) => { window.inviteLink = value; };
+  });
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  const empty = page.locator('.pl-empty');
+  await empty.getByRole('button', { name: 'Пригласить друга' }).click();
+  await expect(empty.getByText('Скопировано')).toBeVisible();
+  expect(await page.evaluate(() => window.inviteLink)).toBe(page.url());
+
+  await page.getByLabel('Во весь экран').click();
+  await expect(page.locator('.pl.is-full')).toBeVisible();
+  await empty.locator('.glitch').hover();
+  await expect(empty.locator('canvas.scatter')).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(empty.locator('canvas.scatter')).toHaveCount(0);
+  await empty.getByText('Вставить ссылку').click();
+  await expect(page.locator('#add-url')).toBeFocused();
+  await add(page, 'aaaaaaaaaaa');
+  await expect(empty).toHaveCount(0);
+});
+
+test('на узком экране без анимации кнопки заставки помещаются в один ряд', async ({ page }) => {
+  await setup(page, 'Аня');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  const empty = page.locator('.pl-empty');
+  await empty.locator('.glitch').hover();
+  await expect(empty.locator('canvas.scatter')).toHaveCount(0);
+  await expect(empty.locator('.tabby-tail')).toHaveCSS('animation-name', 'none');
+  await empty.getByLabel('Погладить кота на телевизоре').click();
+  await expect(empty.locator('.cat-heart')).toHaveCSS('opacity', '1');
+  const box = await empty.boundingBox();
+  const link = await empty.getByText('Вставить ссылку').boundingBox();
+  const invite = await empty.getByText('Пригласить друга').boundingBox();
+  expect(link.y).toBe(invite.y);
+  expect(link.height).toBe(invite.height);
+  expect(link.x).toBeGreaterThanOrEqual(box.x);
+  expect(invite.x + invite.width).toBeLessThanOrEqual(box.x + box.width);
 });

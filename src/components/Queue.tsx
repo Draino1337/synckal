@@ -6,7 +6,6 @@ import { Icon } from './Icon.tsx';
 
 interface AddProps {
   canControl: boolean;
-  openBatch: (text: string) => void;
   submit: Submit;
   notify: (text: string) => void;
   online: boolean;
@@ -15,7 +14,7 @@ interface AddProps {
 }
 
 /** Поле для ссылки над плеером: в очередь (ничего не играет — сразу включится) и «Скип» текущего видео. */
-export function QueueAdd({ canControl, item, send, submit, notify, online, openBatch }: AddProps) {
+export function QueueAdd({ canControl, item, send, submit, notify, online }: AddProps) {
   const [sending, setSending] = useState(false);
   const [url, setUrl] = useState('');
   const [bad, setBad] = useState(false); // ссылка не похожа на YouTube — поле не очищаем
@@ -23,7 +22,7 @@ export function QueueAdd({ canControl, item, send, submit, notify, online, openB
   const add = async () => {
     const v = url.trim();
     if (!v || sending || !online || !canControl) return;
-    if (/\s/.test(v) || v.includes('list=') && !findYoutube(v)) return openBatch(v);
+    if (/\s/.test(v)) return setBad(true);
     if (!/^[\w-]{11}$/.test(v) && !findYoutube(v)) return setBad(true);
     setSending(true);
     const error = await submit({ t: 'add', url: v, mode: 'end' });
@@ -44,13 +43,6 @@ export function QueueAdd({ canControl, item, send, submit, notify, online, openB
         <Icon name="link" />
         <input
           id="add-url"
-          onPaste={e => {
-            const raw = e.clipboardData.getData('text').trim();
-            if (/\s/.test(raw) || (raw.includes('list=') && !findYoutube(raw))) {
-              e.preventDefault();
-              openBatch(raw);
-            }
-          }}
           value={url}
           onChange={(e) => (setUrl(e.target.value), setBad(false))}
           placeholder={canControl ? 'Вставь ссылку на YouTube' : 'Добавлять видео могут ведущий и модераторы'}
@@ -64,9 +56,6 @@ export function QueueAdd({ canControl, item, send, submit, notify, online, openB
       {/* гостю без прав кнопки ни к чему: подсказка в поле уже говорит, кто может добавлять */}
       {canControl && (
         <div className="q-modes">
-          <button className="btn btn-ghost btn-sm" type="button" disabled={!canControl} onClick={() => openBatch(url.trim())} title="Несколько ссылок, плейлист или поиск">
-            <Icon name="list" /> Импорт
-          </button>
           <button type="submit" className="btn btn-primary btn-sm" disabled={!online || sending || !canControl || !url.trim()}>
             <Icon name="plus" /> {sending ? 'Добавляю…' : 'В очередь'}
           </button>

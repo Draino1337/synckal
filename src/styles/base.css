@@ -574,6 +574,16 @@ a {
   pointer-events: none;
   image-rendering: pixelated;
 }
+/* На телефонах поворачиваем туманность, чтобы облака не растягивались. */
+@media (orientation: portrait) {
+  .stars.nebula {
+    inset: 0 auto auto 100%;
+    width: 100vh;
+    height: 100vw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+  }
+}
 .page {
   animation: page-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
 }

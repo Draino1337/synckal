@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { expectedPos, type PlayerState } from '../lib/room.ts';
 import { loadYT, S, YT_ERRORS } from '../lib/youtube.ts';
 import { fmtTime, store } from '../lib/util.ts';
+import { EmptyPlayer } from './EmptyPlayer.tsx';
 import { Icon } from './Icon.tsx';
 import { storyFrame, type VideoInfo } from '../lib/videoInfo.ts';
 import { QualityMenu, frameGeometry, qLabel, type Quality } from './Quality.tsx';
@@ -557,16 +558,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         )}
         {/* перехватываем клики по видео: управление только через наши кнопки */}
         <div className="pl-shield" onClick={shieldClick} onDoubleClick={shieldDouble} />
-        {!has && (
-          <div className="pl-empty">
-            <pre className="pl-tv" aria-hidden="true">{TV}</pre>
-            <b>Пока ничего не играет</b>
-            {canControl ? <div className="empty-acts">
-              <button className="btn btn-primary btn-sm" onClick={() => document.getElementById('add-url')?.focus()}>Вставить ссылку</button>
-              <button className="btn btn-ghost btn-sm" onClick={invite}>{copied ? 'Скопировано' : 'Пригласить друга'}</button>
-            </div> : <span>Видео могут включить ведущий и модераторы.</span>}
-          </div>
-        )}
+        {!has && <EmptyPlayer canControl={canControl} invite={invite} copied={copied} />}
         {has && error !== null && (
           <div className="pl-msg">
             <b>{YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>

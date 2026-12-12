@@ -4,7 +4,6 @@ import { useRoom } from '../lib/room.ts';
 import { createRoom, findYoutube, randomName, store, useInvite } from '../lib/util.ts';
 import { go, link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
-import { ImportVideos } from '../components/ImportVideos.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
 import { Chat } from '../components/Chat.tsx';
 import { Users } from '../components/Users.tsx';
@@ -60,7 +59,6 @@ export function Room({ id }: { id: string }) {
   const [renaming, setRenaming] = useState(false);
   const [copied, copy] = useInvite(id);
   const { status, room, chat, you, send, submit, serverNow, toast, notify, pet } = useRoom(id, name);
-  const [batch, setBatch] = useState<string | null>(null);
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
   const online = status === 'open';
@@ -95,11 +93,7 @@ export function Room({ id }: { id: string }) {
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable) return;
       if (document.querySelector('dialog[open]')) return;
       const raw = e.clipboardData?.getData('text').trim() ?? '';
-      if ((raw.includes('list=') && !findYoutube(raw)) || raw.split(/\s+/).filter(s => findYoutube(s) || /^[\w-]{11}$/.test(s)).length > 1) {
-        e.preventDefault();
-        setBatch(raw);
-        return;
-      }
+      if (/\s/.test(raw)) return;
       const url = findYoutube(raw);
       if (!url) return;
       e.preventDefault();
@@ -189,9 +183,7 @@ export function Room({ id }: { id: string }) {
       <div className="room-grid">
         <div className="room-main">
           <div className="room-play">
-            {batch !== null && canControl && <ImportVideos initial={batch} existing={[room.player.videoId || '', ...room.queue.map(q => q.videoId)]}
-              free={300 - room.queue.length + (playing ? 0 : 1)} online={online} submit={submit} notify={notify} close={() => setBatch(null)} />}
-            <QueueAdd openBatch={setBatch} canControl={canControl} item={room.player.item} submit={submit} notify={notify} online={online} send={send} />
+            <QueueAdd canControl={canControl} item={room.player.item} submit={submit} notify={notify} online={online} send={send} />
             <div className="room-stage">
               <Player invite={copy} copied={copied} player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}

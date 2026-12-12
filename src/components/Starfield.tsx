@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { paintNebula } from './nebula.ts';
 import { WINTER } from '../lib/util.ts';
 
 interface Flake {
@@ -39,17 +40,28 @@ const SNOW = '#eeecf8';
 
 /** Фон всего сайта: квадратные «звёзды» мерцают и с разной скоростью уплывают при прокрутке (параллакс),
     изредка падает фиолетовая пиксельная звезда. При «уменьшить движение» — неподвижное небо.
-    Под Новый год вместо звёзд идёт пиксельный снег.
+    Зимой поверх звёзд идёт редкий пиксельный снег.
 
     Чтобы не отнимать кадры у страницы: холст в css-пикселях (на ретине браузер просто увеличивает его,
     звёзды-квадраты от этого не портятся), яркость — через globalAlpha без сборки строк цвета,
     а перерисовка — только когда что-то изменилось: прокрутка, летящая звезда или раз в 50 мс для мерцания. */
 export function Starfield() {
+  const nebula = useRef<HTMLCanvasElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    paintNebula(nebula.current!);
     const canvas = ref.current!;
     const ctx = canvas.getContext('2d')!;
+    const glow = document.createElement('canvas');
+    glow.width = glow.height = 30;
+    const light = glow.getContext('2d')!;
+    const gradient = light.createRadialGradient(15, 15, 0, 15, 15, 15);
+    gradient.addColorStop(0, '#c296ff');
+    gradient.addColorStop(0.35, '#a07aff55');
+    gradient.addColorStop(1, '#8a54ff00');
+    light.fillStyle = gradient;
+    light.fillRect(0, 0, 30, 30);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let flakes: Flake[] = [];
     let stars: Star[] = [];
@@ -60,7 +72,6 @@ export function Starfield() {
     let h = 0;
     let last = 0;
     let acc = 0;
-    let nextSnow = 0; // когда рисовать следующий кадр снега
     let lastScroll = -1;
 
     const build = () => {
@@ -68,7 +79,7 @@ export function Starfield() {
       h = window.innerHeight;
       canvas.width = w;
       canvas.height = h;
-      const count = Math.round((w * h) / 4600);
+      const count = Math.round((w * h) / 1750);
       stars = Array.from({ length: count }, () => {
         const r = Math.random();
         const near = r > 0.93;
@@ -76,14 +87,14 @@ export function Starfield() {
           x: Math.floor(Math.random() * w),
           y: Math.floor(Math.random() * h),
           s: near ? 2 : 1,
-          base: 0.12 + Math.random() * 0.4,
+          base: near ? 0.94 : 0.23 + Math.random() * 0.64,
           speed: 0.4 + Math.random() * 1.4,
           phase: Math.random() * Math.PI * 2,
           depth: near ? 0.22 : 0.04 + Math.random() * 0.12,
           lav: r > 0.85,
         };
       });
-      if (WINTER) flakes = Array.from({ length: Math.round((w * h) / 5200) }, () => newFlake(false));
+      if (WINTER) flakes = Array.from({ length: Math.round((w * h) / 16000) }, () => newFlake(false));
       lastScroll = -1;
     };
 
@@ -105,7 +116,6 @@ export function Starfield() {
     };
 
     const drawSnow = (dt: number, t: number) => {
-      ctx.clearRect(0, 0, w, h);
       const sec = t / 1000;
       for (const f of flakes) {
         f.y += (f.vy * dt) / 1000;
@@ -130,9 +140,16 @@ export function Starfield() {
         ctx.fillStyle = lav ? LAV : WHITE;
         for (const st of stars) {
           if (st.lav !== lav) continue;
-          ctx.globalAlpha = still ? st.base : st.base * (0.55 + 0.45 * Math.sin(sec * st.speed + st.phase));
+          ctx.globalAlpha = still ? st.base : st.base * (0.68 + 0.32 * Math.sin(sec * st.speed + st.phase));
           const y = (((st.y - scroll * st.depth) % h) + h) % h;
-          ctx.fillRect(st.x, Math.round(y), st.s, st.s);
+          const cy = Math.round(y);
+          ctx.fillRect(st.x, cy, st.s, st.s);
+          if (st.s === 2 && st.phase < 2.4) {
+            ctx.globalAlpha *= 0.72;
+            ctx.fillRect(st.x - 2, cy, 6, 2);
+            ctx.fillRect(st.x, cy - 3, 2, 8);
+            ctx.drawImage(glow, st.x - 14, cy - 14);
+          }
         }
       }
     };
@@ -188,26 +205,17 @@ export function Starfield() {
       raf = requestAnimationFrame(loop);
       acc += last ? Math.min(t - last, 64) : 16;
       last = t;
-      if (WINTER) {
-        // снег — 60 кадров в секунду: на мониторе 60 Гц каждый кадр, на 120–144 Гц лишние пропускаем,
-        // а расписание кадров копится, чтобы в среднем выходило ровно 60
-        if (t < nextSnow - 2) return;
-        nextSnow += 1000 / 60;
-        if (nextSnow < t) nextSnow = t + 1000 / 60; // отстали (вкладка была скрыта) — начинаем отсчёт заново
-        drawSnow(acc, t);
-        acc = 0;
-        return;
-      }
       const scroll = window.scrollY;
-      if (!meteors.length && scroll === lastScroll && acc < 50 && nextMeteor > acc) return;
+      if (!meteors.length && scroll === lastScroll && acc < (WINTER ? 32 : 50) && nextMeteor > acc) return;
       lastScroll = scroll;
       drawStars(t, scroll);
       drawMeteors(acc);
+      if (WINTER) drawSnow(acc, t);
       acc = 0;
     };
 
     // неподвижное небо
-    const drawStill = () => (WINTER ? drawSnow(0, 0) : drawStars(0, 0));
+    const drawStill = () => drawStars(0, 0);
     build();
     if (!still) raf = requestAnimationFrame(loop);
     else drawStill();
@@ -223,5 +231,10 @@ export function Starfield() {
     };
   }, []);
 
-  return <canvas ref={ref} className="stars" aria-hidden="true" />;
+  return (
+    <>
+      <canvas ref={nebula} width={560} height={340} className="stars nebula" aria-hidden="true" />
+      <canvas ref={ref} className="stars" aria-hidden="true" />
+    </>
+  );
 }
