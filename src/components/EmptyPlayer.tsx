@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { CatTV, NightSky } from './StandbyArt.tsx';
+import { NightSky } from './StandbyArt.tsx';
 import { ScatterWord } from './ScatterWord.tsx';
 import { Icon } from './Icon.tsx';
 import '../styles/standby.css';
@@ -11,14 +10,6 @@ interface Props {
 }
 
 export function EmptyPlayer({ canControl, invite, copied }: Props) {
-  const [awake, setAwake] = useState(false);
-  const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const stroke = () => {
-    clearTimeout(timer.current);
-    setAwake(true);
-    timer.current = window.setTimeout(() => setAwake(false), 2000);
-  };
   const focusLink = async () => {
     // Поле находится вне полноэкранного плеера.
     if (document.fullscreenElement) await document.exitFullscreen();
@@ -29,17 +20,6 @@ export function EmptyPlayer({ canControl, invite, copied }: Props) {
     <div className="pl-empty">
       <NightSky />
       <div className="standby">
-        <button
-          type="button"
-          className={'standby-cat' + (awake ? ' is-awake' : '')}
-          aria-label="Погладить кота на телевизоре"
-          onPointerEnter={(e) => {
-            if (e.pointerType === 'mouse') stroke();
-          }}
-          onClick={stroke}
-        >
-          <CatTV />
-        </button>
         <h2 className="standby-title">
           Что <ScatterWord text="посмотрим?" />
         </h2>

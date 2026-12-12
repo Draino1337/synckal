@@ -427,8 +427,10 @@
     opacity: 0;
   }
 }
-/* смена видео (Swap в Player.tsx): холст 32×18, каждый пиксель — крупный квадрат */
-.pl-swap {
+.pl-screen:has(.pl-reveal) .pl-wait {
+  visibility: hidden;
+}
+.pl-reveal {
   position: absolute;
   inset: 0;
   z-index: 4;

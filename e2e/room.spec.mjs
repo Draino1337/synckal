@@ -101,6 +101,7 @@ test('приглашение, синхронизация, переподключ
   const guest = await browser.newPage();
   await setup(page, 'Анна');
   await setup(guest, 'Борис');
+  await guest.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   await page.getByRole('button', { name: 'Создать комнату' }).click();
   await expect(page.locator('.room')).toBeVisible();
@@ -108,6 +109,10 @@ test('приглашение, синхронизация, переподключ
   await expect(guest.locator('.room')).toBeVisible();
   await add(page, 'aaaaaaaaaaa');
   await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+  const reveal = guest.locator('.pl-reveal');
+  await expect(reveal).toBeVisible();
+  await expect(page.locator('.pl-reveal')).toHaveCount(0);
+  await expect(reveal).toHaveCount(0);
   await add(page, 'bbbbbbbbbbb');
   await expect(guest.locator('.feed-tab em')).toHaveText('1');
   await page.getByLabel('Пауза', { exact: true }).click();
@@ -139,8 +144,11 @@ test('приглашение, синхронизация, переподключ
   console.log({ pausedDrift, reconnectMs: ms });
   await page.getByLabel('Играть', { exact: true }).click();
   await guest.waitForFunction(() => window.player.state === 1);
+  await expect(reveal).toHaveCount(0);
   await page.locator('.q-modes button').filter({ hasText: 'Скип' }).click();
   await guest.waitForFunction(() => window.player.id === 'bbbbbbbbbbb');
+  await expect(reveal).toBeVisible();
+  await expect(reveal).toHaveCount(0);
   await guest.close();
 });
 
@@ -290,9 +298,7 @@ test('на узком экране без анимации кнопки заст
   const empty = page.locator('.pl-empty');
   await empty.locator('.glitch').hover();
   await expect(empty.locator('canvas.scatter')).toHaveCount(0);
-  await expect(empty.locator('.tabby-tail')).toHaveCSS('animation-name', 'none');
-  await empty.getByLabel('Погладить кота на телевизоре').click();
-  await expect(empty.locator('.cat-heart')).toHaveCSS('opacity', '1');
+  await expect(empty.getByRole('button')).toHaveCount(2);
   const box = await empty.boundingBox();
   const link = await empty.getByText('Вставить ссылку').boundingBox();
   const invite = await empty.getByText('Пригласить друга').boundingBox();

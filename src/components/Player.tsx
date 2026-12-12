@@ -1,3 +1,4 @@
+import { VideoReveal } from './VideoReveal.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { expectedPos, type PlayerState } from '../lib/room.ts';
 import { loadYT, S, YT_ERRORS } from '../lib/youtube.ts';
@@ -127,13 +128,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const [levels, setLevels] = useState<string[]>([]);
   const [actual, setActual] = useState('');
   const [flash, setFlash] = useState(0); // крупная надпись с новым качеством поверх видео
-  // сменилось видео — фиолетовые пиксели рассыпаются, открывая новое (при «уменьшить движение» — без них)
-  const [chan, setChan] = useState(0);
-  const shownVid = useRef(player.videoId);
-  useEffect(() => {
-    if (player.videoId && player.videoId !== shownVid.current && !matchMedia('(prefers-reduced-motion: reduce)').matches) setChan((n) => n + 1);
-    shownVid.current = player.videoId;
-  }, [player.videoId]);
+  const [playingItem, setPlayingItem] = useState<string | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     const el = screen.current!;
@@ -192,6 +187,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             setYtState(e.data);
             if (e.data === S.PLAYING) {
               started.current = loaded.current;
+              setPlayingItem(loaded.current);
               const lv = e.target.getAvailableQualityLevels?.() ?? [];
               setLevels(lv.filter((q) => q !== 'auto'));
               fail(null);
@@ -634,6 +630,16 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   }, [dragging]);
   const pct = dur ? (shown / dur) * 100 : 0;
   const has = !!player.videoId;
+  // При первом запуске небо проявляется поверх заставки, без вспышки обложки YouTube.
+  const [standby, setStandby] = useState(!has);
+  const skipReveal = !player.playing || blocked || error !== null;
+  useEffect(() => {
+    if (!has) return setStandby(true);
+    if (!standby) return;
+    if (skipReveal || matchMedia('(prefers-reduced-motion: reduce)').matches) return setStandby(false);
+    const timer = window.setTimeout(() => setStandby(false), 440);
+    return () => clearTimeout(timer);
+  }, [has, standby, skipReveal]);
   const geo = frameGeometry(size, quality);
   const poster = !ready || ytState === S.CUED || ytState === S.UNSTARTED || ytState === S.ENDED;
 
@@ -668,7 +674,11 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         )}
         {/* перехватываем клики по видео: управление только через наши кнопки */}
         <div className="pl-shield" onClick={shieldClick} onDoubleClick={shieldDouble} />
-        {!has && <EmptyPlayer canControl={canControl} invite={invite} copied={copied} />}
+        {(!has || (standby && !skipReveal)) && (
+          <div inert={has}>
+            <EmptyPlayer canControl={canControl} invite={invite} copied={copied} />
+          </div>
+        )}
         {has && error !== null && (
           <div className="pl-msg">
             <b>{YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>
@@ -688,7 +698,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             {qLabel(quality)}
           </div>
         )}
-        {chan > 0 && <Swap key={chan} />}
+        {has && <VideoReveal key={player.item} ready={playingItem === player.item} skip={skipReveal} />}
       </div>
 
       <div className="pl-bar">
@@ -835,46 +845,6 @@ function SeekPreview({ width, x, t, dur, info }: { width: number; x: number | nu
       </div>
     </div>
   );
-}
-
-const SWAP_MS = 750;
-const SWAP = ['#1b1730', '#2a2442', '#3d3466', '#5a4d99', '#7e6fc4']; // от глубокого фиолетового к лавандовому
-const LIT = '#d9cffd';
-
-/** Смена видео: экран застилают фиолетовые пиксели и рассыпаются волной от центра к краям, открывая новое видео;
-    перед тем как исчезнуть, пиксель вспыхивает лавандовым. */
-function Swap() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    const c = ref.current!;
-    const ctx = c.getContext('2d')!;
-    const W = c.width;
-    const H = c.height;
-    // at — когда пиксель исчезнет, доля длины перехода: дальше от центра — позже, плюс немного случайности
-    const cells: { x: number; y: number; at: number; c: string }[] = [];
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        const d = Math.hypot((x + 0.5) / W - 0.5, (y + 0.5) / H - 0.5) / 0.71;
-        cells.push({ x, y, at: 0.15 + d * 0.5 + Math.random() * 0.3, c: SWAP[(Math.random() * SWAP.length) | 0] });
-      }
-    const t0 = performance.now();
-    let raf = 0;
-    const frame = (now: number) => {
-      const k = (now - t0) / SWAP_MS;
-      if (k >= 1) return setOn(false);
-      raf = requestAnimationFrame(frame);
-      ctx.clearRect(0, 0, W, H);
-      for (const p of cells) {
-        if (k >= p.at) continue;
-        ctx.fillStyle = p.at - k < 0.06 ? LIT : p.c;
-        ctx.fillRect(p.x, p.y, 1, 1);
-      }
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  return on ? <canvas ref={ref} className="pl-swap" width={32} height={18} aria-hidden="true" /> : null;
 }
 
 /** Обложка видео: maxres, а если её нет (YouTube отдаёт заглушку 120×90) — hq */
