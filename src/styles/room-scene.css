@@ -1,0 +1,83 @@
+.room-arrival {
+  display: none;
+}
+.room-arrival canvas,
+.farewell canvas {
+  width: min(94vw, 480px, 75svh);
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 22px #a572ff66);
+}
+.lost.farewell {
+  min-height: calc(100svh - var(--hdr));
+  padding-block: 24px;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.farewell canvas {
+  margin-block: -45px;
+  pointer-events: none;
+}
+.farewell p {
+  color: var(--sky);
+  max-width: 38ch;
+  line-height: 1.55;
+  margin-bottom: 10px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* transform у .page привязывает fixed к высоте всей комнаты на телефоне. */
+  .page:has(.room-arrival, .room) {
+    animation: none;
+  }
+  .room-arrival {
+    position: fixed;
+    inset: var(--hdr) 0 0;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    padding-bottom: 7svh;
+    font: 400 clamp(22px, 4vw, 32px)/1.2 var(--dot);
+    color: var(--a-ink);
+    animation: room-arrive 1s both;
+    pointer-events: none;
+  }
+  .room-arrival + * {
+    visibility: hidden;
+  }
+  .room-arrival + .room {
+    animation: none;
+  }
+  .room {
+    animation: room-reveal 0.32s ease-out;
+  }
+  .farewell > :is(h1, p, a) {
+    animation: room-reveal 0.4s 0.48s both;
+  }
+  .farewell p {
+    animation-delay: 0.56s;
+  }
+  .farewell a {
+    animation-delay: 0.64s;
+  }
+}
+@keyframes room-arrive {
+  0% {
+    opacity: 0;
+  }
+  18%,
+  78% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+@keyframes room-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}

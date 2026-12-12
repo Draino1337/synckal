@@ -10,6 +10,7 @@ import { Users } from '../components/Users.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useVideoInfo } from '../lib/videoInfo.ts';
 import { Votes } from '../components/Votes.tsx';
+import { RoomScene } from '../components/RoomScene.tsx';
 import { RoomCat } from '../components/RoomCat.tsx';
 
 function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n: string) => void; onCancel?: () => void }) {
@@ -56,6 +57,11 @@ function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n:
 
 export function Room({ id }: { id: string }) {
   const [name, setName] = useState<string | null>(() => store.get('name'));
+  // Однократный признак создания. При возврате через историю это уже обычный вход.
+  const [created] = useState(() => history.state?.created === location.pathname);
+  useEffect(() => {
+    if (created && history.state?.created === location.pathname) history.replaceState(null, '');
+  }, [created]);
   const [renaming, setRenaming] = useState(false);
   const [copied, copy] = useInvite(id);
   const { status, room, chat, you, send, submit, serverNow, toast, notify, pet } = useRoom(id, name);
@@ -135,7 +141,7 @@ export function Room({ id }: { id: string }) {
         <a className="btn btn-ghost" href="/" onClick={link}>Проверить код</a>
         <button className="btn btn-primary" disabled={creating} onClick={async () => {
           setCreating(true);
-          try { go(await createRoom(false)); }
+          try { go(await createRoom(false), { created: true }); }
           catch { setCreating(false); setCreateError('Не удалось создать комнату. Попробуй ещё раз.'); }
         }}>Создать новую</button>
       </div>
@@ -145,7 +151,8 @@ export function Room({ id }: { id: string }) {
 
   if (status === 'disbanded')
     return (
-      <div className="wrap lost">
+      <div className="wrap lost farewell">
+        <RoomScene mode="disband" />
         <h1>Комнату распустили</h1>
         <p>Создатель закрыл эту комнату. Можно создать свою — это один клик.</p>
         <a className="btn btn-primary" href="/" onClick={link}>
@@ -165,13 +172,17 @@ export function Room({ id }: { id: string }) {
       </div>
     );
 
+  const arrival = <RoomScene mode={created ? 'create' : 'join'} />;
   if (!room)
     return (
+      <>
+      {arrival}
       <div className="wrap lost">
         <p className="loading">
           Подключаемся к комнате<i className="caret" />
         </p>
       </div>
+      </>
     );
 
   const me = room.users.find((u) => !!you && u.ids.includes(you));
@@ -179,6 +190,8 @@ export function Room({ id }: { id: string }) {
   const canControl = room.settings.open || myRole !== 'user';
 
   return (
+    <>
+    {arrival}
     <div className="room">
       <div className="room-grid">
         <div className="room-main">
@@ -247,5 +260,6 @@ export function Room({ id }: { id: string }) {
         document.body,
       )}
     </div>
+    </>
   );
 }

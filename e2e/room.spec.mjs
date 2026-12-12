@@ -294,3 +294,25 @@ test('на узком экране без анимации кнопки заст
   expect(link.x).toBeGreaterThanOrEqual(box.x);
   expect(invite.x + invite.width).toBeLessThanOrEqual(box.x + box.width);
 });
+
+test('создание, вход по приглашению и роспуск у обоих участников', async ({ page, browser }) => {
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  for (const client of [page, guest]) {
+    await setup(client, client === page ? 'Анна' : 'Борис');
+    await client.emulateMedia({ reducedMotion: 'no-preference' });
+  }
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  await expect(page.locator('.room-arrival[data-mode="create"]')).toBeVisible();
+  await expect(page.locator('.room')).toBeVisible();
+  await guest.goto(page.url());
+  await expect(guest.locator('.room-arrival[data-mode="join"] canvas')).toBeInViewport({ ratio: 0.95 });
+  await expect(guest.locator('.room')).toBeVisible();
+  await page.getByText('Распустить комнату').click();
+  await page.getByText('Точно? Все выйдут').click();
+  for (const client of [page, guest]) {
+    await expect(client.locator('.farewell canvas')).toBeVisible();
+    await expect(client.getByRole('heading', { name: 'Комнату распустили' })).toBeVisible();
+  }
+  await guest.close();
+});

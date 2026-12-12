@@ -115,7 +115,7 @@ export function Home() {
     setBusy(true);
     setErr('');
     try {
-      go(await createRoom(true));
+      go(await createRoom(true), { created: true });
     } catch (error) {
       setBusy(false);
       setErr(error instanceof Error && error.name === 'Error' ? error.message : 'Сервер не отвечает. Попробуй ещё раз.');

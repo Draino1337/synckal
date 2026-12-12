@@ -10,9 +10,9 @@ export function usePath() {
   return useSyncExternalStore(subscribe, () => location.pathname);
 }
 
-export function go(path: string, replace = false) {
+export function go(path: string, { replace, created }: { replace?: boolean; created?: boolean } = {}) {
   if (path === location.pathname) return;
-  history[replace ? 'replaceState' : 'pushState'](null, '', path);
+  history[replace ? 'replaceState' : 'pushState'](created ? { created: path } : null, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
