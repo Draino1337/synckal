@@ -45,7 +45,7 @@ export function QueueAdd({ canControl, item, send, submit, notify, online }: Add
           id="add-url"
           value={url}
           onChange={(e) => (setUrl(e.target.value), setBad(false))}
-          placeholder={canControl ? 'Вставь ссылку на YouTube' : 'Добавлять видео могут ведущий и модераторы'}
+          placeholder={canControl ? 'Видео или стрим YouTube' : 'Добавлять видео могут ведущий и модераторы'}
           disabled={!canControl}
           aria-label="Ссылка на видео YouTube"
           aria-invalid={bad}
@@ -83,22 +83,23 @@ interface Props {
 function NowCard({ player, dur, serverNow }: Pick<Props, 'player' | 'dur' | 'serverNow'>) {
   const [, tick] = useState(0);
   useEffect(() => {
-    if (!player.playing) return;
+    if (!player.playing || player.live) return;
     const t = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(t);
-  }, [player.playing]);
+  }, [player.playing, player.live]);
   const pos = Math.min(expectedPos(player, serverNow()), dur || Infinity);
   return (
     <div className="q-now px px-raised">
       <img src={thumb(player.videoId!)} alt="" width={96} height={54} />
       <div className="q-now-meta">
         <small>
-          {player.playing ? 'сейчас' : 'пауза'} · {fmtTime(pos)}
-          {dur > 0 && ' / ' + fmtTime(dur)}
+          {player.live ? (player.playing ? '● Прямой эфир' : 'Эфир на паузе') : (
+            <>{player.playing ? 'сейчас' : 'пауза'} · {fmtTime(pos)}{dur > 0 && ' / ' + fmtTime(dur)}</>
+          )}
         </small>
         <b title={player.title}>{player.title}</b>
         <i className="q-now-bar">
-          <i style={{ width: dur ? `${(pos / dur) * 100}%` : 0 }} />
+          <i style={{ width: player.live ? '100%' : dur ? `${(pos / dur) * 100}%` : 0 }} />
         </i>
       </div>
     </div>

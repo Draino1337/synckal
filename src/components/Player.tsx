@@ -84,6 +84,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     seekTarget.current = null;
     return t;
   };
+  const started = useRef<string | null>(null);
   const lastEnd = useRef({ rev: -1, at: 0 });
   const reportEnd = (s: PlayerState) => {
     if (!canRef.current || !s.playing || !s.item || loaded.current !== s.item) return;
@@ -190,6 +191,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           onStateChange: (e: YT.PlayerEvent) => {
             setYtState(e.data);
             if (e.data === S.PLAYING) {
+              started.current = loaded.current;
               const lv = e.target.getAvailableQualityLevels?.() ?? [];
               setLevels(lv.filter((q) => q !== 'auto'));
               fail(null);
@@ -200,7 +202,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
               const s = P.current;
               // запоздавший конец прошлого ролика: комната уже на новом, и до его конца далеко — не пропускаем
               const d = e.target.getDuration();
-              if (d > 0 && expectedPos(s, serverNow()) < d - 5) return;
+              if (s.live ? started.current !== s.item : d > 0 && expectedPos(s, serverNow()) < d - 5) return;
               reportEnd(s);
             }
           },
@@ -219,6 +221,43 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     };
   }, []);
 
+  // У длинных эфиров getDuration() может на час опережать доступную
+  // запись. Используем границу DVR из обновлений именно нашего iframe.
+  const progress = useRef<{ edge: number; at: number; seek: boolean; origin?: number } | null>(null);
+  const [delay, setDelay] = useState<number | null>(null);
+  useEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== 'https://www.youtube.com' || !event.source || event.source !== yt.current?.getIframe?.().contentWindow) return;
+      if (typeof event.data !== 'string' || !event.data.includes('progressState')) return;
+      try {
+        const state = JSON.parse(event.data)?.info?.progressState;
+        if (!Number.isFinite(state?.seekableEnd) || state.seekableEnd <= 0) return;
+        const prev = progress.current;
+        const at = performance.now();
+        const edge = state.seekableEnd;
+        // seekableEnd обновляется рывками, а время приёма кадра даёт
+        // непрерывную оценку задержки даже во время общей паузы.
+        const origin = state.ingestionTime - state.current;
+        progress.current = {
+          edge,
+          at: prev && prev.edge === edge ? prev.at : at,
+          seek: state.allowSeeking !== false,
+          origin: Number.isFinite(origin) && state.ingestionTime > 0 ? origin : undefined,
+        };
+      } catch { /* постороннее сообщение iframe */ }
+    };
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, []);
+
+  const liveEdge = (p: YT.Player) => {
+    const state = progress.current;
+    if (state) return state.edge + (performance.now() - state.at) / 1000;
+    return p.getDuration();
+  };
+
+  const holding = useRef(false);
+  const detected = useRef<{ item: string | null; duration: number; sent: number } | null>(null);
   const sync = useCallback(() => {
     const p = yt.current;
     if (!p || !ready) return;
@@ -235,11 +274,16 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     // новое видео
     if (loaded.current !== s.item) {
       loaded.current = s.item;
+      started.current = null;
+      holding.current = false;
+      progress.current = null;
+      setDelay(null);
       seekTarget.current = null;
       fail(null);
       lastSeek.current = Date.now();
       if (s.playing) {
-        p.loadVideoById({ videoId: s.videoId, startSeconds: want });
+        // Без явного нуля YouTube сам начинает у края прямого эфира.
+        p.loadVideoById(s.live || (!s.pos && want < 1) ? { videoId: s.videoId } : { videoId: s.videoId, startSeconds: want });
         playSince.current = Date.now();
       } else {
         p.cueVideoById({ videoId: s.videoId, startSeconds: want });
@@ -253,17 +297,43 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     const st = p.getPlayerState();
     const t = playerTime(p);
     const d = p.getDuration();
+    // Некоторые watch-ссылки не содержат /live/. Если страница YouTube недоступна
+    // серверу, сверяем флаг плеера и рост длительности уже запущенного видео.
+    if (s.playing && st === S.PLAYING && d > 0 && canRef.current && (!s.live || !s.pos)) {
+      const data = p.getVideoData?.();
+      if (!detected.current || detected.current.item !== s.item)
+        detected.current = { item: s.item, duration: d, sent: 0 };
+      const probe = detected.current;
+      if (s.live || (data?.video_id === s.videoId && data.isLive) || (data?.isLive == null && d > probe.duration + 3)) {
+        if (Date.now() - probe.sent > 3000) {
+          probe.sent = Date.now();
+          sendRef.current({ t: 'live', pos: t || liveEdge(p), at: serverNow(), item: s.item, rev: s.rev });
+        }
+        return;
+      }
+    }
     const hard = forceSeek.current;
-    forceSeek.current = false;
+    // После буферизации повторно сверяемся с часами комнаты.
+    if (!s.live || !s.playing || st === S.PLAYING) forceSeek.current = false;
 
     if (s.playing) {
       // время ролика вышло, а «ended» не пришёл (вкладка была в фоне) — сообщаем сами
-      if (d > 0 && want > d + 2) {
+      if (s.live && st === S.ENDED && started.current === s.item) return reportEnd(s);
+      if (!s.live && d > 0 && want > d + 2) {
         reportEnd(s);
         return;
       }
+      // YouTube перематывает к ближайшему ключевому кадру. Зрителя,
+      // опередившего остальных, ненадолго придерживаем без общей паузы.
+      if (s.live && s.pos && progress.current?.seek !== false && t - want < 12 &&
+          (st === S.PLAYING || (holding.current && st === S.PAUSED)) && t - want > (holding.current ? 0.12 : 4)) {
+        if (!holding.current) p.pauseVideo();
+        holding.current = true;
+        return;
+      }
+      holding.current = false;
       if (st !== S.PLAYING && st !== S.BUFFERING) {
-        if (st === S.ENDED && d > 0 && want >= d - 1) return reportEnd(s);
+        if (!s.live && st === S.ENDED && d > 0 && want >= d - 1) return reportEnd(s);
         p.playVideo();
         if (!playSince.current) playSince.current = Date.now();
         else if (Date.now() - playSince.current > 2500) {
@@ -272,6 +342,23 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           setBlocked(true);
         }
       } else playSince.current = 0;
+      if (s.live) {
+        if (st !== S.PLAYING || !d || !s.pos || progress.current?.seek === false) return;
+        const edge = liveEdge(p);
+        // Без данных DVR доверяем общей метке, даже если локально
+        // плеер застрял далеко в прошлом.
+        const target = progress.current ? Math.min(edge, Math.max(edge - 12, want)) : want;
+        const drift = target - t;
+        // При небольшом отставании догоняем без скачка, если плеер это позволяет.
+        // Повторный seek ограничен, когда YouTube не даёт перемотать эфир.
+        if (Math.abs(drift) > (hard ? 2 : 6) && (hard || Date.now() - lastSeek.current > 15000)) {
+          p.seekTo(target, true);
+          lastSeek.current = Date.now();
+        }
+        const diff = want - t;
+        setRate(Math.abs(diff) < 0.35 || Math.abs(diff) > 12 ? 1 : diff > 0 ? 1.25 : 0.75);
+        return;
+      }
       // Рекламу, которую сервер пропустит (в неё не перематывали вручную — то же правило, что на сервере),
       // перескакиваем сами, как только до неё дошли: не ждём перемотки от сервера и не заезжаем в неё.
       // Расхождение считаем по времени «без рекламы», иначе плеер, уже перескочивший вставку,
@@ -323,6 +410,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       nudging.current = rate !== s.rate;
       setRate(rate);
     } else {
+      holding.current = false;
       playSince.current = 0;
       nudging.current = false;
       setRate(s.rate);
@@ -335,7 +423,11 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         return;
       }
       if (st === S.PLAYING || st === S.BUFFERING) p.pauseVideo();
-      if (Math.abs(t - want) > DRIFT_PAUSED && (hard || Date.now() - lastSeek.current > 600)) {
+      // Небольшую разницу на паузе в эфире оставляем: seek может отбросить на несколько секунд к ключевому кадру.
+      const shouldSeek = s.live
+        ? hard && progress.current?.seek !== false && Math.abs(t - want) > 2
+        : Math.abs(t - want) > DRIFT_PAUSED && (hard || Date.now() - lastSeek.current > 600);
+      if (shouldSeek) {
         seekP(p, want);
         lastSeek.current = Date.now();
       }
@@ -372,6 +464,13 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       const cued = st === S.CUED || st === S.UNSTARTED;
       setCur(cued ? expectedPos(s, serverNow()) : playerTime(p));
       setDur(p.getDuration() || 0);
+      if (s.live) {
+        const current = p.getCurrentTime();
+        const origin = progress.current?.origin;
+        const latency = origin ? serverNow() / 1000 - origin - current : NaN;
+        const seconds = latency >= 0 && latency < 86400 ? latency : liveEdge(p) - current;
+        setDelay(current > 0 && Number.isFinite(seconds) ? Math.max(0, Math.round(seconds)) : null);
+      }
       setBuf(p.getVideoLoadedFraction() || 0);
       setWaiting(s.playing && st === S.BUFFERING);
       setYtState(st);
@@ -436,13 +535,24 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     forceSeek.current = true;
     sync();
   };
+  const returnLive = () => {
+    const s = P.current;
+    if (!s.live || !s.item) return;
+    if (canControl) {
+      const p = yt.current;
+      const edge = p ? Math.max(liveEdge(p), p.getCurrentTime()) : 0;
+      send({ t: 'play', item: s.item, edge, at: serverNow() });
+    } else if (s.playing) resync();
+  };
   const toggle = () => {
     if (!guard()) return;
     const pos = localPos();
     const playing = !P.current.playing;
+    if (playing && P.current.live) return returnLive();
     act({ t: playing ? 'play' : 'pause', pos }, { playing, pos });
   };
   const seekTo = (to: number) => {
+    if (P.current.live) return;
     if (!guard()) return;
     const pos = Math.max(0, Math.min(to, dur || to));
     act({ t: 'seek', pos }, { pos });
@@ -501,7 +611,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   };
   useEffect(() => () => clearTimeout(clickTimer.current), []);
 
-  const ytHref = player.videoId ? `https://www.youtube.com/watch?v=${player.videoId}&t=${Math.floor(cur)}s` : undefined;
+  const ytHref = player.videoId ? `https://www.youtube.com/watch?v=${player.videoId}${player.live ? '' : '&t=' + Math.floor(cur) + 's'}` : undefined;
   const shown = scrub ?? cur;
   const commitScrub = () => {
     const v = scrubRef.current;
@@ -582,7 +692,19 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       </div>
 
       <div className="pl-bar">
-        <div
+        {player.live ? (
+          <div className="pl-live">
+            <b>LIVE</b>
+            <span title="Примерная задержка трансляции YouTube">
+              {delay !== null ? '≈ ' + delay + ' с' : '—'}
+            </span>
+            <i aria-hidden="true" />
+            <button onClick={returnLive} disabled={!canControl && !player.playing}
+              title={canControl ? 'Для всей комнаты' : 'Синхронизироваться с комнатой'}>
+              <Icon name="sync" size={14} /> Вернуться в эфир
+            </button>
+          </div>
+        ) : <div
           className="pl-seek"
           ref={seekEl}
           style={{ '--p': `${pct}%`, '--buf': `${buf * 100}%` } as React.CSSProperties}
@@ -610,7 +732,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             onKeyUp={() => scrubRef.current !== null && commitScrub()}
             onBlur={() => !dragging && scrubRef.current !== null && commitScrub()}
           />
-        </div>
+        </div>}
         <div className="pl-row">
           <button className="pl-btn" onClick={toggle} disabled={!has} aria-label={player.playing ? 'Пауза' : 'Играть'} title={canControl ? 'Пробел' : 'Нет прав'}>
             <Icon name={player.playing ? 'pause' : 'play'} size={18} />
@@ -630,9 +752,9 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             </button>
             <input type="range" min={0} max={100} value={muted ? 0 : vol} aria-label="Громкость" onChange={(e) => (setVol(Number(e.target.value)), setMuted(false))} style={{ '--p': `${muted ? 0 : vol}%` } as React.CSSProperties} />
           </div>
-          <span className="pl-time">
+          {!player.live && <span className="pl-time">
             {fmtTime(shown)}<span className="pl-total"> <i>/</i> {fmtTime(dur)}</span>
-          </span>
+          </span>}
           <span className="pl-gap" />
           <button
             className={cc ? 'pl-btn pl-cc is-on' : 'pl-btn pl-cc'}
@@ -654,6 +776,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             </button>
           )}
           <QualityMenu quality={quality} levels={levels} actual={actual} disabled={!has} onPick={(q) => (setQuality(q), setFlash((n) => n + 1))} />
+          {!player.live && <>
           <button className="pl-btn pl-sync" onClick={resync} disabled={!has} title="Догнать остальных" aria-label="Синхронизировать">
             <Icon name="sync" size={18} />
           </button>
@@ -670,6 +793,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
               </option>
             ))}
           </select>
+          </>}
           <button className="pl-btn" onClick={toggleFull} aria-label="Во весь экран" title="F">
             <Icon name="full" size={18} />
           </button>

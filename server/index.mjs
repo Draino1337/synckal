@@ -77,7 +77,7 @@ async function videoMeta(id) {
   }
 }
 
-const infoCache = new Map(); // id → { at, data }
+const infoCache = new Map(); // id → { expires, data }
 const INFO_TTL = 30 * 60_000;
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
 
@@ -104,6 +104,20 @@ export function parseStoryboard(spec) {
   return null;
 }
 
+// isLiveContent также бывает у записей. Проверяем статус именно текущего эфира.
+export function liveStatus(html) {
+  const json = html.match(/ytInitialPlayerResponse\s*=\s*(\{.*?\})\s*(?:;|<\/script>)/s)?.[1];
+  if (!json) return null;
+  try {
+    const player = JSON.parse(json);
+    const broadcast = player.microformat?.playerMicroformatRenderer?.liveBroadcastDetails;
+    if (broadcast?.endTimestamp) return false;
+    if (broadcast?.isLiveNow || player.videoDetails?.isLive) return true;
+    if (player.videoDetails?.isLiveContent === false) return false;
+  } catch {}
+  return null;
+}
+
 async function watchPage(id) {
   const r = await fetch('https://www.youtube.com/watch?v=' + id + '&hl=ru', {
     headers: { 'user-agent': UA, 'accept-language': 'ru,en;q=0.8', cookie: 'CONSENT=YES+1; SOCS=CAI' },
@@ -125,7 +139,7 @@ async function watchPage(id) {
     chapters.push({ t, title: clip(title, 100) });
   }
   chapters.sort((a, b) => a.t - b.t);
-  return { storyboard: parseStoryboard(spec), chapters };
+  return { storyboard: parseStoryboard(spec), chapters, live: liveStatus(html) };
 }
 
 async function votes(id) {
@@ -159,6 +173,7 @@ async function sponsorSegments(id) {
 async function loadInfo(id) {
   const [page, v, sb] = await Promise.allSettled([watchPage(id), votes(id), sponsorSegments(id)]);
   return {
+    live: page.status === 'fulfilled' ? page.value.live : null,
     storyboard: page.status === 'fulfilled' ? page.value.storyboard : null,
     chapters: page.status === 'fulfilled' ? page.value.chapters : [],
     sponsor: sb.status === 'fulfilled' ? sb.value : [],
@@ -168,15 +183,20 @@ async function loadInfo(id) {
 
 const cachedInfo = (id) => {
   const c = infoCache.get(id);
-  return c && now() - c.at < INFO_TTL ? c.data : null;
+  return c && now() < c.expires ? c.data : null;
 };
 
 /** в кэше лежит сам запрос, а не ответ: новое видео вся комната просит разом, а наружу уходит один запрос */
 function videoInfo(id) {
   let data = cachedInfo(id);
   if (data) return data;
-  data = loadInfo(id);
-  infoCache.set(id, { at: now(), data });
+  data = loadInfo(id).then((result) => {
+    // Статус эфира может смениться, например пока он стоит в очереди.
+    const entry = infoCache.get(id);
+    if (result.live !== false && entry?.data === data) entry.expires = now() + 30_000;
+    return result;
+  });
+  infoCache.set(id, { expires: now() + INFO_TTL, data });
   if (infoCache.size > 2000) infoCache.delete(infoCache.keys().next().value);
   return data;
 }
@@ -237,9 +257,9 @@ export async function createServer({
       this.joinOrder = new Map(); // cid → когда впервые зашёл (для передачи короны)
       // listed — видна в списке на главной; рекламные вставки (SponsorBlock) пропускаются всегда
       this.settings = { open: true, listed: true, title: '' };
-      this.sponsor = null; // { id, segs } — вставки текущего видео, segs = null, пока грузятся
+      this.sponsor = null; // { item, segs, detected? } — вставки текущего видео, segs = null, пока грузятся
       this.sbTimer = 0;
-      this.player = { videoId: null, title: '', author: '', playing: false, pos: 0, at: now(), rate: 1, rev: 0, item: null };
+      this.player = { videoId: null, live: false, title: '', author: '', playing: false, pos: 0, at: now(), rate: 1, rev: 0, item: null };
       this.queue = [];
       this.chat = [];
       this.leaving = new Map(); // cid → таймер строки «выходит»
@@ -275,6 +295,7 @@ export async function createServer({
 
     position() {
       const p = this.player;
+      if (p.live && p.playing && !p.pos) return 0; // ждём первую метку времени от плеера
       return p.playing ? p.pos + ((now() - p.at) / 1000) * p.rate : p.pos;
     }
     setPlayer(patch) {
@@ -284,11 +305,12 @@ export async function createServer({
     }
     playItem(item, startAt = 0) {
       if (!item) {
-        this.setPlayer({ videoId: null, title: '', author: '', item: null, playing: false, pos: 0 });
+        this.setPlayer({ videoId: null, live: false, title: '', author: '', item: null, playing: false, pos: 0 });
         return;
       }
       this.setPlayer({
         videoId: item.videoId,
+        live: false,
         title: item.title,
         author: item.author,
         item: item.id,
@@ -349,18 +371,24 @@ export async function createServer({
       clearTimeout(this.sbTimer);
       const p = this.player;
       if (!p.videoId || !p.playing) return;
-      if (this.sponsor?.id !== p.videoId) {
+      if (this.sponsor?.item !== p.item) {
         const id = p.videoId;
-        this.sponsor = { id, segs: null };
+        const item = p.item;
+        this.sponsor = { item, segs: null };
         info(id).then((info) => {
-          if (stopping || rooms.get(this.id) !== this || this.sponsor?.id !== id) return;
+          if (stopping || rooms.get(this.id) !== this || this.player.item !== item) return;
           this.sponsor.segs = info.sponsor;
+          if (info.live != null && info.live !== !!p.live && !this.sponsor.detected && p.playing) {
+            this.setPlayer({ live: info.live, rate: 1, pos: 0 });
+            this.sync();
+            return;
+          }
           this.armSponsor();
         });
         return;
       }
       const segs = this.sponsor.segs;
-      if (!segs) return;
+      if (p.live || !segs) return;
       const pos = this.position();
       const seg = segs.find(([a, b]) => a > pos - 1 && b > pos + 0.5);
       if (!seg) return;
@@ -409,7 +437,7 @@ export async function createServer({
       settings: { ...r.settings },
       queue: [...r.queue],
       receipts: [...r.receipts],
-      player: { ...r.player, pos: r.position(), playing: false, at: now() },
+      player: { ...r.player, pos: r.position(), playing: !!r.player.live && r.player.playing, at: now() },
       emptySince: r.emptySince || now(),
     };
   }
@@ -546,6 +574,18 @@ export async function createServer({
       room.next();
       room.sync();
     },
+    // Одна временная метка эфира для всей комнаты. Повторные замеры и сообщения
+    // от предыдущего ролика не должны сдвигать эфир у остальных зрителей.
+    live(room, m, d) {
+      if (!room.canControl(m.cid)) return deny(m);
+      const p = room.player;
+      if (!p.playing || (p.live && p.pos) || d.rev !== p.rev) return;
+      const pos = num(d.pos, 0);
+      if (!pos) return;
+      if (room.sponsor?.item === p.item) room.sponsor.detected = true;
+      room.setPlayer({ live: true, rate: 1, pos: pos + lag(d) });
+      room.sync();
+    },
     ended(room, m, d) {
       // первый, у кого видео закончилось, переключает; остальные «ended» по тому же rev игнорируются.
       // В закрытой комнате слушаем только ведущего и модераторов, иначе это пропуск без прав
@@ -557,7 +597,9 @@ export async function createServer({
     play(room, m, d) {
       if (!room.canControl(m.cid)) return deny(m);
       if (!room.player.videoId) return;
-      room.setPlayer({ playing: true, pos: num(d.pos, room.position()) + lag(d) * room.player.rate });
+      const edge = num(d.edge, 0);
+      const pos = room.player.live ? (edge ? edge + lag(d) : 0) : num(d.pos, room.position()) + lag(d) * room.player.rate;
+      room.setPlayer({ playing: true, pos });
       room.sync();
     },
     pause(room, m, d) {
@@ -689,6 +731,7 @@ export async function createServer({
   // Сколько секунд назад нажали (at — время нажатия по серверным часам, клиент знает их по пингам).
   // У нажавшего видео всё это время уже играло дальше: без поправки комната отстала бы от него на задержку
   // сети, и после ответа сервера его плеер отскакивал бы назад. Не больше 5 с — на случай кривых часов
+  // Поправка на время доставки команды плеера.
   const lag = (d) => (typeof d.at === 'number' && Number.isFinite(d.at) ? Math.min(5, Math.max(0, (now() - d.at) / 1000)) : 0);
   const deny = (m) => m.room.send(m.ws, { t: 'error', text: 'Это может только ведущий или модератор' });
 
@@ -795,6 +838,7 @@ export async function createServer({
             title: r.settings.title,
             users,
             videoId: r.player.videoId,
+            live: !!r.player.live,
             video: r.player.title,
             author: r.player.author,
             playing: r.player.playing,
@@ -928,7 +972,8 @@ export async function createServer({
       }
       if (!me || stopping || me.room.banned.has(me.cid) || rooms.get(me.room.id) !== me.room) return;
       if (me.legacy && ['skip', 'rate', 'ended'].includes(d.t) && d.item === undefined) d.item = me.room.player.item;
-      if (['play', 'pause', 'seek', 'rate', 'skip', 'ended'].includes(d.t) && (!me.room.player.item || d.item !== me.room.player.item)) return;
+      if (me.room.player.live && ['seek', 'rate'].includes(d.t)) return;
+      if (['play', 'pause', 'seek', 'rate', 'skip', 'ended', 'live'].includes(d.t) && (!me.room.player.item || d.item !== me.room.player.item)) return;
       // повтор действия плеера, на которое клиент не дождался ответа: применяем, только если комната с тех пор
       // не менялась. Иначе первое сообщение уже дошло (потерялся ответ) или его перебило чужое действие
       if (d.base !== undefined && d.base !== me.room.player.rev) return;
@@ -963,7 +1008,7 @@ export async function createServer({
       if (room.members.size === 0) {
         room.emptySince = now();
         // никого нет — ставим на паузу, чтобы вернувшиеся продолжили с того же места
-        if (room.player.playing) room.setPlayer({ playing: false });
+        if (room.player.playing && !room.player.live) room.setPlayer({ playing: false });
       }
       room.sync();
     });

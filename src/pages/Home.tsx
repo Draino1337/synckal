@@ -10,6 +10,7 @@ interface ListedRoom {
   id: string;
   title: string;
   users: { name: string; color: string; role: Role }[];
+  live?: boolean;
   videoId: string | null;
   video: string;
   author: string;
@@ -30,7 +31,7 @@ function RoomCard({ r }: { r: ListedRoom }) {
       <div className="rc-shot">
         {r.videoId ? <img src={thumb(r.videoId)} alt="" loading="lazy" width={320} height={180} /> : <pre className="rc-tv" aria-hidden="true">{'[ ▶ ]\nпусто'}</pre>}
         {/* без видео плашка не нужна: экран и так пишет «пусто» */}
-        {r.videoId && <span className={r.playing ? 'rc-state is-live' : 'rc-state'}>{r.playing ? <><i /> смотрят</> : 'пауза'}</span>}
+        {r.videoId && <span className={r.playing ? 'rc-state is-live' : 'rc-state'}>{r.playing ? <><i /> {r.live ? 'LIVE' : 'смотрят'}</> : 'пауза'}</span>}
       </div>
       <div className="rc-body">
         <b className="rc-video" title={r.video}>

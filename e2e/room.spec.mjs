@@ -37,7 +37,8 @@ async function setup(page, name) {
         }
         loadVideoById(v) {
           this.id = v.videoId;
-          this.change(1, v.startSeconds);
+          this.started = Date.now();
+          this.change(1, v.startSeconds ?? (this.isLive() ? 597 : 0));
         }
         cueVideoById(v) {
           this.id = v.videoId;
@@ -55,8 +56,14 @@ async function setup(page, name) {
         seekTo(pos) {
           this.change(this.state, pos);
         }
+        isLive() {
+          return this.id === 'livechannel';
+        }
+        getVideoData() {
+          return { video_id: this.id, isLive: this.isLive() };
+        }
         getDuration() {
-          return 120;
+          return this.isLive() ? 600 + (Date.now() - this.started) / 1000 : 120;
         }
         getPlayerState() {
           return this.state;
@@ -314,5 +321,34 @@ test('создание, вход по приглашению и роспуск �
     await expect(client.locator('.farewell canvas')).toBeVisible();
     await expect(client.getByRole('heading', { name: 'Комнату распустили' })).toBeVisible();
   }
+  await guest.close();
+});
+
+test('YouTube Live по обычной ссылке, общая пауза, возврат к эфиру и окончание', async ({ page, browser }) => {
+  const guest = await browser.newPage({ viewport: { width: 320, height: 700 }, reducedMotion: 'reduce' });
+  await setup(page, 'Аня');
+  await setup(guest, 'Борис');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await expect(page.locator('.room')).toBeVisible();
+  await add(page, 'https://www.youtube.com/watch?v=livechannel');
+  await expect(page.locator('.pl-live')).toContainText('LIVE');
+  await guest.goto(page.url());
+  await expect(guest.locator('.pl-live')).toContainText('≈');
+  await expect(guest.getByText('Вернуться в эфир')).toBeInViewport({ ratio: 1 });
+  await expect(guest.getByLabel('Перемотка')).toHaveCount(0);
+  await add(page, 'https://youtube.com/live/aaaaaaaaaaa');
+  await add(page, 'bbbbbbbbbbb');
+  await page.getByLabel('Пауза', { exact: true }).click();
+  await guest.waitForFunction(() => window.player.state === 2);
+  await page.getByText('Вернуться в эфир').click();
+  await guest.waitForFunction(() => window.player.state === 1);
+  await guest.evaluate(() => window.player.seekTo(20));
+  await page.getByText('Вернуться в эфир').click();
+  await guest.waitForFunction(() => window.player.getCurrentTime() > 590);
+  await Promise.all([guest, page].map((p) => p.evaluate(() => window.player.change(0))));
+  await guest.waitForFunction(() => window.player.id === 'aaaaaaaaaaa');
+  await expect(page.getByLabel('Перемотка')).toBeVisible();
+  await expect(page.locator('.pl-live')).toHaveCount(0);
   await guest.close();
 });

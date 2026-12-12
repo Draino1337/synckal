@@ -14,6 +14,8 @@ declare global {
       pauseVideo(): void;
       stopVideo(): void;
       seekTo(s: number, allowSeekAhead: boolean): void;
+      getIframe?(): HTMLIFrameElement;
+      getVideoData?(): { video_id?: string; isLive?: boolean };
       getCurrentTime(): number;
       getDuration(): number;
       getPlayerState(): number;

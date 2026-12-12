@@ -4,6 +4,7 @@ import { clientId } from './util.ts';
 export type Role = 'leader' | 'mod' | 'user';
 
 export interface PlayerState {
+  live?: boolean;
   videoId: string | null;
   title: string;
   author: string;
