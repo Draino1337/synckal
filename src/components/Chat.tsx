@@ -62,8 +62,8 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
     };
   }, [emo]);
 
-  /** смайлик — туда, где стоит курсор; панель не закрываем, чтобы можно было набрать несколько */
-  const addEmoji = (e: string) => {
+  /** Вставляем смайлик в позицию курсора, сохраняя черновик. */
+  const insertText = (e: string) => {
     const el = input.current;
     if (!el || text.length + e.length > 500) return;
     const a = el.selectionStart ?? text.length;
@@ -145,11 +145,10 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
             </div>
           );
         })}
-        {/* одни «заходит в комнату» — тоже тишина: кот занимает место под ними */}
-        {chat.every((m) => m.sys && !m.play) && (
+        {/* Карточка первого видео оставляет место для начала разговора. */}
+        {rows.length <= 4 && chat.every((m) => m.sys || m.play) && (
           <div className="feed-empty">
-            <pre aria-hidden="true">{' /\\_/\\\n( -.- )\n > ^ <'}</pre>
-            <p>Здесь пока тихо. Напиши что-нибудь!</p>
+            <h3>Здесь пока тихо</h3>
           </div>
         )}
       </div>
@@ -186,14 +185,14 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
           <div className="chat-emo px px-raised" role="group" aria-label="Смайлики">
             {EMOJI.map((e) => (
               // mousedown не забирает фокус у поля — на телефоне клавиатура не прячется
-              <button key={e} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => addEmoji(e)} aria-label={e}>
+              <button key={e} type="button" onMouseDown={(ev) => ev.preventDefault()} onClick={() => insertText(e)} aria-label={e}>
                 {e}
               </button>
             ))}
           </div>
         )}
         <button className="chat-send" type="submit" aria-label="Отправить" disabled={!text.trim() || sending || !online}>
-          <Icon name="arrow" size={14} />
+          <Icon name="arrow" size={17} />
         </button>
       </form>
     </div>

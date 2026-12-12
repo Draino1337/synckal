@@ -890,10 +890,3 @@ function Poster({ id }: { id: string }) {
     />
   );
 }
-
-export const TV = String.raw`   \  /
- ___\/___
-|  ____  |
-| |    | |
-| |____| |
-|________|`;

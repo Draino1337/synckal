@@ -352,3 +352,50 @@ test('YouTube Live по обычной ссылке, общая пауза, во
   await expect(page.locator('.pl-live')).toHaveCount(0);
   await guest.close();
 });
+
+test('черновик чата сохраняется при переходе в пустую очередь', async ({ page }) => {
+  await setup(page, 'Алиса');
+  await page.setViewportSize({ width: 320, height: 780 });
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  const field = page.getByLabel('Сообщение в чат');
+  await expect(page.locator('.chat .feed-empty')).toHaveText('Здесь пока тихо');
+  await expect(page.locator('.chat .feed-empty button')).toHaveCount(0);
+  await field.fill('Всем привет!');
+  await page.getByRole('button', { name: 'Смайлики' }).click();
+  await page.getByRole('button', { name: '🍿' }).click();
+  await expect(field).toBeFocused();
+  await expect(page.locator('.msg-text')).toHaveCount(0);
+  await page.getByRole('tab', { name: /Очередь/ }).click();
+  await expect(page.locator('.q .feed-empty')).toHaveText('Очередь пуста');
+  await expect(page.locator('.q .feed-empty button, .q .feed-empty svg')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Чат' }).click();
+  await expect(field).toHaveValue('Всем привет!🍿');
+  await field.press('Enter');
+  await expect(page.locator('.msg-text')).toHaveText('Всем привет!🍿');
+  await expect(page.locator('.chat .feed-empty')).toHaveCount(0);
+});
+
+test('плеер и чат сохраняют умеренную ширину и равные поля', async ({ page }) => {
+  await setup(page, 'Алиса');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await expect(page.locator('.feed')).toBeVisible();
+  for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]]) {
+    await page.setViewportSize({ width, height });
+    const video = await page.locator('.pl-screen').boundingBox();
+    const feed = await page.locator('.feed').boundingBox();
+    expect(video.x).toBeGreaterThanOrEqual(20);
+    expect(video.width / video.height).toBeCloseTo(16 / 9, 2);
+    if (width >= 1920) {
+      expect(video.width).toBeGreaterThan(1274);
+      expect(video.width).toBeLessThanOrEqual(1310);
+      expect(feed.width).toBeLessThanOrEqual(400);
+    }
+    expect(feed.width).toBeGreaterThan(380);
+    expect(feed.x).toBeGreaterThan(video.x + video.width);
+    expect(width - feed.x - feed.width).toBeCloseTo(video.x, 0);
+    expect(feed.y + feed.height).toBeLessThanOrEqual(height);
+    await expect(page.locator('.pl-bar')).toBeInViewport({ ratio: 1 });
+  }
+});

@@ -1,0 +1,302 @@
+.feed {
+  --rim: #544375;
+  --tex: none;
+  container-type: size;
+  container-name: feed;
+}
+.feed::after {
+  z-index: -2;
+  background:
+    radial-gradient(ellipse at 50% 0, #31234477, transparent 55%), radial-gradient(ellipse at 60% 100%, #23194355, transparent 48%), #100e1ae8;
+}
+.feed-tabs,
+.chat-form.q-field {
+  --rim: #3e3555;
+  --fill: #100e1b;
+  --tex: none;
+}
+.feed-slider {
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 9px) / 2);
+  clip-path: var(--px);
+  background: linear-gradient(110deg, #6549a7, #483579);
+  box-shadow:
+    inset 0 2px #9474cc,
+    inset 0 -2px #7853bc;
+  pointer-events: none;
+}
+.feed-slider.is-queue {
+  transform: translateX(calc(100% + 3px));
+}
+.feed-tab.is-on svg {
+  color: #e0caff;
+}
+.feed-tab {
+  font: 650 14px/1 var(--font);
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+.feed-tab em {
+  background: #292338;
+  color: #d9ceef;
+}
+.feed-tab.is-on em {
+  background: #bba1f9;
+  color: #201737;
+}
+.feed-tab:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--a-ink);
+}
+
+.feed-empty {
+  position: relative;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  padding-block: 12px 22px;
+  isolation: isolate;
+}
+.feed-empty h3 {
+  margin: 0;
+  color: #f4eeff;
+  font: 600 clamp(18px, 5.6cqw, 22px)/1.35 var(--font);
+  letter-spacing: -0.035em;
+  text-shadow:
+    0 2px 8px #100828,
+    0 0 24px #bea5ff70;
+}
+.feed-empty h3::before {
+  content: '';
+  display: block;
+  margin: 0 auto 14px;
+  width: 92px;
+  height: 12px;
+  background: linear-gradient(90deg, transparent, #c4adff 42%, #fff5e3 50%, #c4adff 58%, transparent);
+  clip-path: polygon(0 46%, 40% 46%, 47% 35%, 50% 0, 53% 35%, 60% 46%, 100% 46%, 100% 56%, 60% 56%, 53% 65%, 50% 100%, 47% 65%, 40% 56%, 0 56%);
+}
+.feed-sky {
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  overflow: hidden;
+  clip-path: var(--px);
+  pointer-events: none;
+  opacity: 0.22;
+  transition: opacity 0.6s;
+}
+.feed:has(.feed-body:not([hidden]) .feed-empty) .feed-sky {
+  opacity: 0.88;
+}
+.feed-sky canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+.feed-sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0c091ddd, transparent 28%, #110c2a66 48%, transparent 72%, #100e20bb 100%);
+}
+.feed-aurora {
+  position: absolute;
+  inset: 0 -35%;
+  background:
+    radial-gradient(ellipse 46% 25% at 30% 60%, #9966ff4a, transparent), radial-gradient(ellipse 40% 32% at 74% 26%, #536dfd4a, transparent);
+}
+.feed-star {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: #fff0dc;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.feed-comet {
+  position: absolute;
+  top: 20%;
+  left: 70%;
+  width: 76px;
+  height: 2px;
+  background: linear-gradient(90deg, #fff, #e3cdff80 28%, transparent);
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed-aurora {
+    animation: sky-shift 12s ease-in-out infinite alternate;
+  }
+  .feed-star {
+    animation: sky-twinkle 4.2s ease-in-out infinite;
+  }
+  .feed-comet {
+    animation: sky-fall 11s linear 1.5s infinite;
+  }
+  .feed-empty h3 {
+    animation: quiet-in 0.42s ease-out;
+  }
+}
+@keyframes sky-shift {
+  from {
+    transform: translateX(-14%);
+  }
+  to {
+    transform: translateX(14%);
+  }
+}
+@keyframes sky-twinkle {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(0.5);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.25);
+  }
+}
+@keyframes sky-fall {
+  0% {
+    transform: rotate(-32deg) translateX(0);
+    opacity: 0;
+  }
+  2% {
+    opacity: 1;
+  }
+  9%,
+  100% {
+    transform: rotate(-32deg) translateX(-230px);
+    opacity: 0;
+  }
+}
+@keyframes quiet-in {
+  from {
+    transform: translateY(6px);
+    opacity: 0.35;
+  }
+}
+.chat-list:has(.feed-empty) {
+  padding-inline: 0;
+}
+.chat-form.q-field {
+  height: 48px;
+}
+.chat-form.q-field:focus-within {
+  --rim: var(--a);
+}
+.chat-emo-btn {
+  color: #b9a9d7;
+}
+.chat-send:not(:disabled) {
+  background: linear-gradient(#dcc7ff, #ae90fc);
+  box-shadow: inset 0 -3px #7856ce;
+}
+.chat-send:not(:disabled):hover {
+  filter: brightness(1.12);
+}
+.msg.is-me .msg-text {
+  background: linear-gradient(115deg, #48346c, #382756);
+  color: #f6efff;
+}
+.msg:not(.is-me) .msg-text {
+  background: #242036;
+}
+.msg-play,
+.q-now {
+  --rim: #493960;
+  --tex: none;
+  --fill: linear-gradient(105deg, #2f2249, #1e192e);
+}
+.q-now-meta small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #d6bcff;
+  letter-spacing: 0.035em;
+}
+.q-now-bar {
+  background: #4b4064;
+}
+.q-now-bar i {
+  background: linear-gradient(90deg, #ad8bff, #f4beec);
+}
+.q-wave {
+  display: inline-flex;
+  align-items: end;
+  gap: 1px;
+  height: 11px;
+}
+.q-wave i {
+  width: 2px;
+  height: 100%;
+  background: var(--a);
+  transform-origin: bottom;
+}
+.q-wave i:nth-child(odd) {
+  height: 60%;
+}
+.q-wave:not(.is-playing) i {
+  height: 2px;
+}
+.q-item:hover {
+  background: #b89cff17;
+}
+.q-item + .q-item {
+  box-shadow: inset 0 1px #b89cff18;
+}
+
+@container feed (max-width: 300px) {
+  .feed-tab {
+    padding: 0 4px;
+    gap: 5px;
+  }
+  .q-now {
+    grid-template-columns: 70px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .q-now img {
+    width: 70px;
+    height: 46px;
+  }
+  .q-now-meta small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .chat-form.q-field {
+    padding-left: 9px;
+    gap: 4px;
+  }
+  .chat-form input {
+    font-size: 13px;
+  }
+}
+@container feed (max-height: 410px) {
+  .feed-empty {
+    padding-block: 4px 10px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .feed-slider {
+    transition: transform 0.28s cubic-bezier(0.22, 0.85, 0.25, 1);
+  }
+  .q-wave.is-playing i {
+    animation: fa-beat 0.75s steps(4) infinite alternate;
+  }
+  .q-wave i:nth-child(2) {
+    animation-delay: -0.55s;
+  }
+  .q-wave i:nth-child(3) {
+    animation-delay: -0.28s;
+  }
+  .q-wave i:nth-child(4) {
+    animation-delay: -0.8s;
+  }
+}
+@keyframes fa-beat {
+  to {
+    transform: scaleY(0.25);
+  }
+}

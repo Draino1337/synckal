@@ -5,6 +5,7 @@ import { createRoom, findYoutube, randomName, store, useInvite } from '../lib/ut
 import { go, link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
+import { FeedSky } from '../components/FeedSky.tsx';
 import { Chat } from '../components/Chat.tsx';
 import { Users } from '../components/Users.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -229,7 +230,9 @@ export function Room({ id }: { id: string }) {
         <aside className="room-side">
           <Users room={room} you={you} myRole={myRole} send={send} onRename={() => setRenaming(true)} onInvite={copy} copied={copied} />
           <section className="feed px">
-            <div className="feed-tabs px px-well" role="tablist">
+            <FeedSky />
+            <div className="feed-tabs px px-well" role="tablist" aria-label="Чат и очередь">
+              <span aria-hidden="true" className={tab === 'chat' ? 'feed-slider' : 'feed-slider is-queue'} />
               <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'feed-tab is-on' : 'feed-tab'} onClick={() => setTab('chat')}>
                 <Icon name="chat" size={14} /> Чат
                 {unread > 0 && <b className="feed-badge">{unread > 99 ? '99+' : unread}</b>}

@@ -2,13 +2,13 @@
 /* на широком экране страница ровно в окно и не прокручивается: плеер подстраивается под высоту,
    прокручиваются только чат и очередь */
 .room {
-  max-width: 1720px;
+  max-width: 1760px;
   margin: 0 auto;
   padding: 16px 24px;
 }
 .room-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .room-main {
@@ -52,20 +52,27 @@
   min-height: 0;
 }
 @media (min-width: 1081px) {
-  /* --reserve: всё, что в левой колонке по высоте не видео: поле ссылки 44 + панель плеера 70
-     + подпись 59 + два отступа по 12. Колонка плеера не шире, чем видео влезает по высоте, — остаток
-     ширины отдаём боковой панели; а высота сетки не больше, чем занимает плеер по ширине (398 = боковая
-     панель 380 + щель 18), — так обе колонки всегда кончаются вровень */
   .room {
     height: calc(100vh - var(--hdr));
     height: calc(100svh - var(--hdr));
-    overflow: hidden;
+    min-height: 560px;
+    padding: 14px 20px;
     container-type: size;
-    --reserve: 197px;
   }
   .room-grid {
-    grid-template-columns: minmax(0, calc((100cqh - var(--reserve)) * 16 / 9)) minmax(380px, 1fr);
-    height: min(100%, calc(var(--reserve) + (100cqw - 398px) * 9 / 16));
+    /* Поле ссылки 44, панель управления до 78, подпись 59 и два промежутка по 8.
+       Высота ограничивает видео, оставшуюся ширину занимает чат. */
+    --reserve: 197px;
+    --side: 396px;
+    --gap: 16px;
+    --video: min(calc(100cqw - var(--side) - var(--gap)), calc((100cqh - var(--reserve)) * 16 / 9));
+    gap: var(--gap);
+    grid-template-columns: var(--video) minmax(0, 480px);
+    justify-content: center;
+    height: calc(var(--video) * 9 / 16 + var(--reserve));
+  }
+  .room-play {
+    gap: 8px;
   }
   .room-main {
     min-height: 0;
@@ -1059,11 +1066,12 @@ button.q-thumb:focus-visible svg {
   padding: 3px;
 }
 .feed-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 7px;
-  height: 32px;
+  height: 36px;
   padding: 0 10px;
   border: 0;
   background: none;
@@ -1079,8 +1087,8 @@ button.q-thumb:focus-visible svg {
   color: var(--ink);
 }
 .feed-tab.is-on {
-  background: var(--a-f);
-  color: var(--a-ink);
+  background: transparent;
+  color: #faf6ff;
 }
 .feed-tab em {
   min-width: 18px;
@@ -1115,24 +1123,6 @@ button.q-thumb:focus-visible svg {
 }
 .feed-body[hidden] {
   display: none;
-}
-/* пустой чат или очередь: ASCII-картинка по центру */
-.feed-empty {
-  display: grid;
-  flex: 1;
-  place-items: center;
-  align-content: center;
-  gap: 14px;
-  padding: 24px 16px;
-  color: var(--faint);
-  font-size: 13px;
-  line-height: 1.45;
-  text-align: center;
-}
-.feed-empty pre {
-  margin: 0;
-  color: var(--line3);
-  font: 12px/1.15 var(--mono);
 }
 .chat-list {
   display: flex;
@@ -1231,8 +1221,8 @@ button.q-thumb:focus-visible svg {
 /* системное — тихая строчка по центру; несколько подряд жмутся друг к другу */
 .msg-sys {
   margin: 12px 0 0;
-  color: var(--faint);
-  font: 500 11px/1.4 var(--mono);
+  color: #aaa0bf;
+  font: 500 11px/1.4 var(--font);
   text-align: center;
 }
 .msg-sys + .msg-sys {
@@ -1243,8 +1233,8 @@ button.q-thumb:focus-visible svg {
   max-width: 90%;
 }
 .msg-sys span::before {
-  content: '› ';
-  color: var(--a-deep);
+  content: '✦  ';
+  color: var(--a);
 }
 /* «включает» — карточка с обложкой */
 .msg-play {
@@ -1318,8 +1308,8 @@ button.q-thumb:focus-visible svg {
   background: var(--a-ink);
 }
 .chat-send:disabled {
-  background: var(--surf2);
-  color: var(--faint);
+  background: #352c52;
+  color: #b8a7ec;
   cursor: default;
 }
 /* смайлики: кнопка в поле и панель над ним */
@@ -1343,7 +1333,8 @@ button.q-thumb:focus-visible svg {
   bottom: calc(100% + 6px);
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(8, 34px);
+  width: min(302px, 100%);
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 2px;
   padding: 8px;
   animation: msg-in 0.15s steps(3) both;
@@ -1351,7 +1342,7 @@ button.q-thumb:focus-visible svg {
 .chat-emo button {
   display: grid;
   place-items: center;
-  width: 34px;
+  width: 100%;
   height: 34px;
   border: 0;
   background: none;
@@ -1366,9 +1357,6 @@ button.q-thumb:focus-visible svg {
 
 /* ───────── узкие экраны: колонка под плеером ───────── */
 @media (max-width: 1080px) {
-  .room-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .users {
     max-height: none;
   }

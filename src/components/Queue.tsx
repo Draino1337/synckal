@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { expectedPos, type Submit, type PlayerState, type QueueItem, type User } from '../lib/room.ts';
 import { findYoutube, fmtTime, thumb } from '../lib/util.ts';
-import { TV } from './Player.tsx';
 import { Icon } from './Icon.tsx';
 
 interface AddProps {
@@ -93,6 +92,7 @@ function NowCard({ player, dur, serverNow }: Pick<Props, 'player' | 'dur' | 'ser
       <img src={thumb(player.videoId!)} alt="" width={96} height={54} />
       <div className="q-now-meta">
         <small>
+          <span aria-hidden="true" className={player.playing ? 'q-wave is-playing' : 'q-wave'}><i /><i /><i /><i /></span>
           {player.live ? (player.playing ? '● Прямой эфир' : 'Эфир на паузе') : (
             <>{player.playing ? 'сейчас' : 'пауза'} · {fmtTime(pos)}{dur > 0 && ' / ' + fmtTime(dur)}</>
           )}
@@ -124,8 +124,7 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
 
       {queue.length === 0 ? (
         <div className="feed-empty">
-          <pre aria-hidden="true">{TV}</pre>
-          <p>Очередь пуста. {player.videoId ? 'Когда видео закончится, плеер остановится.' : 'Вставь ссылку сверху — видео сразу включится.'}</p>
+          <h3>Очередь пуста</h3>
         </div>
       ) : (
         <>
