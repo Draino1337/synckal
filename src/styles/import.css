@@ -1,4 +1,3 @@
-.room-create,
 .rooms-failed,
 .empty-acts,
 .import-bar,
@@ -8,22 +7,9 @@
   align-items: center;
   gap: 10px;
 }
-.room-create,
 .rooms-failed,
 .empty-acts {
   flex-wrap: wrap;
-}
-.room-hint {
-  flex-basis: 100%;
-  color: var(--sky);
-}
-.room-create select {
-  border: 1px solid var(--line3);
-  background: var(--card);
-  padding: 0 8px;
-  height: 42px;
-  font-size: 14px;
-  cursor: pointer;
 }
 .rooms-failed,
 .import-videos p,
@@ -109,18 +95,6 @@
   min-height: 32px;
 }
 @media (max-width: 480px) {
-  .room-create {
-    width: 100%;
-    gap: 6px;
-  }
-  .room-create .btn {
-    padding: 0 12px;
-    flex: 1;
-  }
-  .room-create select {
-    font-size: 12px;
-    padding: 0 3px;
-  }
   .room-play .q-modes .btn {
     padding: 0 4px;
     gap: 4px;
@@ -166,10 +140,6 @@
   }
   .hero-h {
     font-size: min(9.7vw, 40px);
-  }
-  .room-create .btn {
-    font-size: 14px;
-    padding-inline: 8px;
   }
 }
 

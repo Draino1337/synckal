@@ -66,7 +66,6 @@ function RoomCard({ r }: { r: ListedRoom }) {
 
 export function Home() {
   const [code, setCode] = useState('');
-  const [listed, setListed] = useState(true);
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [updated, setUpdated] = useState('');
@@ -116,7 +115,7 @@ export function Home() {
     setBusy(true);
     setErr('');
     try {
-      go(await createRoom(listed));
+      go(await createRoom(true));
     } catch (error) {
       setBusy(false);
       setErr(error instanceof Error && error.name === 'Error' ? error.message : 'Сервер не отвечает. Попробуй ещё раз.');
@@ -135,16 +134,9 @@ export function Home() {
           </h1>
 
           <div className="hero-cta">
-            <div className="room-create">
-              <button className="btn btn-primary" onClick={create} disabled={busy}>
-                <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
-              </button>
-              <select value={listed ? 'public' : 'link'} aria-label="Видимость комнаты" disabled={busy} onChange={e => setListed(e.target.value === 'public')}>
-                <option value="public">На главной</option>
-                <option value="link">Только по ссылке</option>
-              </select>
-            </div>
-            {!listed && <small className="room-hint">Войти сможет любой, у кого есть ссылка. На главной комнаты не будет.</small>}
+            <button className="btn btn-primary" onClick={create} disabled={busy}>
+              <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
+            </button>
             <form
               className="join"
               onSubmit={(e) => {

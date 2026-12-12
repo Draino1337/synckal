@@ -106,13 +106,15 @@ test('приглашение, синхронизация, переподключ
   await page.getByLabel('Пауза', { exact: true }).click();
   await guest.waitForFunction(() => window.player.state === 2);
   await page.keyboard.press('ArrowRight');
-  await Promise.all(
-    [page, guest].map((p) =>
-      p.waitForFunction(() => window.player.state === 2 && window.player.getCurrentTime() >= 5, undefined, { timeout: 2000 }),
-    ),
-  );
-  const [a, b] = await Promise.all([page, guest].map((p) => p.evaluate(() => window.player.getCurrentTime())));
-  expect(Math.abs(a - b)).toBeLessThan(0.2);
+  // Проверяем обе позиции в одном замере после применения перемотки обоими плеерами.
+  let pausedDrift;
+  await expect.poll(async () => {
+    const [a, b] = await Promise.all([page, guest].map((p) =>
+      p.evaluate(() => window.player.state === 2 ? window.player.getCurrentTime() : -1),
+    ));
+    pausedDrift = Math.abs(a - b);
+    return Math.min(a, b) >= 5 ? pausedDrift : Infinity;
+  }, { timeout: 2000 }).toBeLessThan(0.2);
   const ms = await guest.evaluate(
     () =>
       new Promise((resolve) => {
@@ -127,12 +129,29 @@ test('приглашение, синхронизация, переподключ
         }, 10);
       }),
   );
-  console.log({ pausedDrift: Math.abs(a - b), reconnectMs: ms });
+  console.log({ pausedDrift, reconnectMs: ms });
   await page.getByLabel('Играть', { exact: true }).click();
   await guest.waitForFunction(() => window.player.state === 1);
   await page.locator('.q-modes button').filter({ hasText: 'Скип' }).click();
   await guest.waitForFunction(() => window.player.id === 'bbbbbbbbbbb');
   await guest.close();
+});
+
+test('комната создаётся с главной в один клик, видимость меняется в настройках', async ({ page }) => {
+  await setup(page, 'Аня');
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Создать комнату' })).toBeVisible();
+  await expect(page.getByRole('combobox')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  await page.getByLabel('Настройки комнаты').click();
+  const listed = page.getByLabel('Показывать комнату на главной');
+  await expect(listed).toBeChecked();
+  const id = page.url().split('/').at(-1);
+  const visible = async () => (await (await page.request.get('/api/rooms')).json()).rooms.some((r) => r.id === id);
+  expect(await visible()).toBe(true);
+  await page.getByText('Показывать комнату на главной', { exact: true }).click();
+  await expect(listed).not.toBeChecked();
+  expect(await visible()).toBe(false);
 });
 
 test('ошибка списка, повтор, старая ссылка и скрытая комната', async ({ page }) => {
@@ -155,8 +174,8 @@ test('мобильная очередь, пакет ссылок, поиск и 
   const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await setup(page, 'Анна');
   await page.goto('/');
-  await page.getByLabel('Видимость комнаты').selectOption('link');
-  await expect(page.locator('.room-create select')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.hero-cta > button')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.hero-cta select')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
   await page.getByText('Создать комнату').click();
   await page.getByText('Вставить ссылку').click();
