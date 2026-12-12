@@ -28,13 +28,25 @@ export const store = {
 };
 
 /** постоянный id клиента: по нему сервер узнаёт ведущего после перезагрузки страницы */
+let memoryId: string | null = null;
 export function clientId() {
-  let id = store.get('cid');
+  let id = store.get('cid') ?? memoryId;
   if (!id) {
     id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
     store.set('cid', id);
   }
+  memoryId = id;
   return id;
+}
+
+export async function createRoom(listed: boolean): Promise<string> {
+  const res = await fetch('/api/new', { method: 'POST',
+    headers: { 'X-Client-Id': clientId(), 'X-Room-Listed': listed ? '1' : '0' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 429) throw Error('Слишком много комнат. Попробуй через минуту.');
+  if (!res.ok) throw Error('Сейчас не удалось создать комнату. Попробуй ещё раз.');
+  return '/r/' + (await res.json()).room;
 }
 
 // ник по умолчанию при входе в комнату — герои игр

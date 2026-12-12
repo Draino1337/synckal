@@ -8,8 +8,10 @@ services:
     # devDependencies (vite, typescript) нужны для сборки
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
-    healthCheckPath: /api/rooms
+    healthCheckPath: /api/health
     autoDeploy: true
     envVars:
       - key: NODE_VERSION
         value: 22
+      - key: ROOM_RECOVERY_KEY
+        generateValue: true

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useRoom } from '../lib/room.ts';
-import { findYoutube, randomName, store, useInvite } from '../lib/util.ts';
-import { link } from '../router.ts';
+import { createRoom, findYoutube, randomName, store, useInvite } from '../lib/util.ts';
+import { go, link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
+import { ImportVideos } from '../components/ImportVideos.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
 import { Chat } from '../components/Chat.tsx';
 import { Users } from '../components/Users.tsx';
@@ -58,7 +59,11 @@ export function Room({ id }: { id: string }) {
   const [name, setName] = useState<string | null>(() => store.get('name'));
   const [renaming, setRenaming] = useState(false);
   const [copied, copy] = useInvite(id);
-  const { status, room, chat, you, send, serverNow, toast, notify, pet } = useRoom(id, name);
+  const { status, room, chat, you, send, submit, serverNow, toast, notify, pet } = useRoom(id, name);
+  const [batch, setBatch] = useState<string | null>(null);
+  const [createError, setCreateError] = useState('');
+  const [creating, setCreating] = useState(false);
+  const online = status === 'open';
   const info = useVideoInfo(room?.player.videoId ?? null);
   const [toastOn, setToastOn] = useState(false);
   // чат и очередь — вкладки одной панели; пока открыта очередь, считаем непрочитанные сообщения
@@ -88,15 +93,22 @@ export function Room({ id }: { id: string }) {
     const on = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable) return;
-      const url = findYoutube(e.clipboardData?.getData('text') ?? '');
+      if (document.querySelector('dialog[open]')) return;
+      const raw = e.clipboardData?.getData('text').trim() ?? '';
+      if ((raw.includes('list=') && !findYoutube(raw)) || raw.split(/\s+/).filter(s => findYoutube(s) || /^[\w-]{11}$/.test(s)).length > 1) {
+        e.preventDefault();
+        setBatch(raw);
+        return;
+      }
+      const url = findYoutube(raw);
       if (!url) return;
       e.preventDefault();
-      send({ t: 'add', url });
+      submit({ t: 'add', url }).then(error => error && notify(error));
       notify(playing ? 'Добавляю в очередь…' : 'Включаю видео…');
     };
     document.addEventListener('paste', on);
     return () => document.removeEventListener('paste', on);
-  }, [send, notify, playing]);
+  }, [submit, notify, playing]);
 
   useEffect(() => {
     if (!toast) return;
@@ -120,6 +132,22 @@ export function Room({ id }: { id: string }) {
   };
 
   if (!name) return <NameModal initial={randomName()} onDone={saveName} />;
+
+  if (status === 'missing') return (
+    <div className="wrap lost">
+      <h1>Комната больше не существует</h1>
+      <p>Проверь код или создай новую комнату по ссылке.</p>
+      <div className="empty-acts">
+        <a className="btn btn-ghost" href="/" onClick={link}>Проверить код</a>
+        <button className="btn btn-primary" disabled={creating} onClick={async () => {
+          setCreating(true);
+          try { go(await createRoom(false)); }
+          catch { setCreating(false); setCreateError('Не удалось создать комнату. Попробуй ещё раз.'); }
+        }}>Создать новую</button>
+      </div>
+      {createError && <p role="alert">{createError}</p>}
+    </div>
+  );
 
   if (status === 'disbanded')
     return (
@@ -161,9 +189,11 @@ export function Room({ id }: { id: string }) {
       <div className="room-grid">
         <div className="room-main">
           <div className="room-play">
-            <QueueAdd canControl={canControl} playing={!!room.player.videoId} send={send} />
+            {batch !== null && canControl && <ImportVideos initial={batch} existing={[room.player.videoId || '', ...room.queue.map(q => q.videoId)]}
+              free={300 - room.queue.length + (playing ? 0 : 1)} online={online} submit={submit} notify={notify} close={() => setBatch(null)} />}
+            <QueueAdd openBatch={setBatch} canControl={canControl} item={room.player.item} submit={submit} notify={notify} online={online} send={send} />
             <div className="room-stage">
-              <Player player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
+              <Player invite={copy} copied={copied} player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
             <div className="now-row">
@@ -206,7 +236,7 @@ export function Room({ id }: { id: string }) {
             </div>
             {/* обе вкладки держим смонтированными: не теряются прокрутка и недописанное сообщение */}
             <div className="feed-body" hidden={tab !== 'chat'}>
-              <Chat chat={chat} you={you} canControl={canControl} on={tab === 'chat'} send={send} />
+              <Chat chat={chat} you={you} canControl={canControl} on={tab === 'chat'} submit={submit} notify={notify} online={online} />
             </div>
             <div className="feed-body" hidden={tab !== 'queue'}>
               <Queue queue={room.queue} player={room.player} users={room.users} me={name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />

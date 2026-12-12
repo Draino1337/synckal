@@ -57,7 +57,8 @@ export interface Pet {
   n: number;
 }
 
-export type Status = 'connecting' | 'open' | 'reconnecting' | 'kicked' | 'disbanded';
+export type Status = 'connecting' | 'open' | 'reconnecting' | 'kicked' | 'disbanded' | 'missing';
+export type Submit = (msg: Record<string, unknown>) => Promise<string | undefined>;
 
 /** Позиция плеера сейчас — по серверным часам. */
 export function expectedPos(p: PlayerState, serverNow: number) {
@@ -76,21 +77,44 @@ export function useRoom(roomId: string, name: string | null) {
   const [toast, setToast] = useState<{ text: string; n: number } | null>(null);
   const [pet, setPet] = useState<Pet | null>(null);
   const ws = useRef<WebSocket | null>(null);
+  const pending = useRef(new Map<string, { send: (socket: WebSocket) => void; done: (error?: string) => void }>());
   const offset = useRef(0);
   const bestRtt = useRef(Infinity);
   const nameRef = useRef(name);
   nameRef.current = name;
-  const roomRef = useRef(room);
-  roomRef.current = room;
-  const youRef = useRef(you);
-  youRef.current = you;
-
   const serverNow = useCallback(() => Date.now() + offset.current, []);
   const send = useCallback((msg: Record<string, unknown>) => {
     const s = ws.current;
     if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(msg));
   }, []);
   const notify = useCallback((text: string) => setToast((t) => ({ text, n: (t?.n ?? 0) + 1 })), []);
+
+  const submit = useCallback<Submit>((msg) => new Promise(resolve => {
+    const sock = ws.current;
+    if (!sock || sock.readyState !== WebSocket.OPEN || status !== 'open') {
+      resolve('Связь потеряна. Повтори после подключения');
+      return;
+    }
+    const rid = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+    const data = JSON.stringify({ ...msg, rid });
+    if (new Blob([data]).size > 16000) return resolve('Слишком длинная ссылка');
+    let timer: number;
+    const request = {
+      send(socket: WebSocket) {
+        clearTimeout(timer);
+        socket.send(data);
+        timer = window.setTimeout(() => {
+          if (pending.current.has(rid)) socket.close();
+        }, 15000);
+      },
+      done(error?: string) {
+        clearTimeout(timer);
+        resolve(error);
+      },
+    };
+    pending.current.set(rid, request);
+    request.send(sock);
+  }), [status]);
 
   const hasName = !!name;
   useEffect(() => {
@@ -99,26 +123,9 @@ export function useRoom(roomId: string, name: string | null) {
     let retry = 0;
     let timer = 0;
     let pinger = 0;
-    let lostAt = 0; // когда пропала связь (серверное время): с этого места комнату и восстанавливаем
-    const mine = new Set<string>(); // все наши id в этой комнате — по одному на подключение
-
-    // если сервер перезапустился и комнаты у него нет, он восстановит её из того, что видели мы
-    const joinMsg = () => {
-      const msg: Record<string, unknown> = { t: 'join', room: roomId, name: nameRef.current, cid: clientId() };
-      const r = roomRef.current;
-      if (r?.id !== roomId) return JSON.stringify(msg); // ничего не видели или это прошлая комната
-      const me = r.users.find((u) => u.ids.includes(youRef.current ?? ''));
-      const player = { ...r.player, pos: expectedPos(r.player, lostAt || serverNow()) };
-      const queue = r.queue.map(({ videoId, title, author, by, start }) => ({ videoId, title, author, by, start }));
-      msg.restore = { player, queue, settings: r.settings, was: { role: me?.role, creator: !!me?.creator } };
-      let s = JSON.stringify(msg);
-      // сервер рвёт сообщения больше 16 КБ: хвост длинной очереди не жалко
-      while (new TextEncoder().encode(s).length > 15_000 && queue.length) {
-        queue.length = Math.floor(queue.length * 0.8);
-        s = JSON.stringify(msg);
-      }
-      return s;
-    };
+    let ticket: string | undefined;
+    const mine = new Set<string>();
+    const joinMsg = () => JSON.stringify({ t: 'join', protocol: 2, room: roomId, name: nameRef.current, cid: clientId(), ticket });
 
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -138,14 +145,14 @@ export function useRoom(roomId: string, name: string | null) {
         if (!waitSince || Date.now() - waitSince <= 10_000) return ping();
         sock.onclose = sock.onmessage = null;
         clearInterval(pinger);
-        lostAt ||= serverNow();
+
         setStatus('reconnecting');
         connect();
         // старое закрываем, когда новое уже вошло в комнату: если оно всё-таки было живо, остальные не увидят «вышел — зашёл»
         setTimeout(() => sock.close(), 3000);
       };
       sock.onopen = () => {
-        retry = 0;
+        if (closed || sock !== ws.current) return sock.close();
         bestRtt.current = Infinity;
         sock.send(joinMsg());
         // пачка пингов при входе, потом — раз в 5 с: берём замер с самым коротким откликом
@@ -153,6 +160,7 @@ export function useRoom(roomId: string, name: string | null) {
         pinger = window.setInterval(watch, 5000);
       };
       sock.onmessage = (ev) => {
+        if (closed || sock !== ws.current) return;
         waitSince = 0;
         const d = JSON.parse(ev.data);
         switch (d.t) {
@@ -168,9 +176,10 @@ export function useRoom(roomId: string, name: string | null) {
             break;
           }
           case 'welcome':
+            retry = 0;
             setYou(d.you);
             setRoom(d.room);
-            lostAt = 0;
+
             mine.add(d.you);
             // нашего последнего сообщения у сервера нет — значит, он перезапускался: свою историю не стираем.
             // После переподключения у нас новый id: свои старые сообщения перевешиваем на него, иначе они «чужие»
@@ -180,8 +189,21 @@ export function useRoom(roomId: string, name: string | null) {
               ),
             );
             setStatus('open');
+            for (const request of pending.current.values()) request.send(sock);
+            break;
+          case 'ack':
+            pending.current.get(d.rid)?.done(d.error);
+            pending.current.delete(d.rid);
+            break;
+          case 'missing':
+            closed = true;
+            setStatus('missing');
+            break;
+          case 'backup':
+            ticket = d.ticket;
             break;
           case 'room':
+            ticket = d.ticket;
             setRoom(d.room);
             break;
           case 'chat':
@@ -206,7 +228,7 @@ export function useRoom(roomId: string, name: string | null) {
       sock.onclose = () => {
         clearInterval(pinger);
         if (closed) return;
-        lostAt ||= serverNow();
+
         setStatus('reconnecting');
         timer = window.setTimeout(connect, Math.min(8000, 500 * 2 ** retry++));
       };
@@ -217,6 +239,8 @@ export function useRoom(roomId: string, name: string | null) {
       closed = true;
       clearTimeout(timer);
       clearInterval(pinger);
+      for (const request of pending.current.values()) request.done('Соединение закрыто');
+      pending.current.clear();
       ws.current?.close();
       ws.current = null;
     };
@@ -227,5 +251,5 @@ export function useRoom(roomId: string, name: string | null) {
     if (name && status === 'open') send({ t: 'name', name });
   }, [name, status, send]);
 
-  return { status, room, chat, you, send, serverNow, toast, notify, pet };
+  return { status, room, chat, you, send, submit, serverNow, toast, notify, pet };
 }

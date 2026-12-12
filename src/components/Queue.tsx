@@ -1,26 +1,35 @@
 import { useEffect, useState } from 'react';
-import { expectedPos, type PlayerState, type QueueItem, type User } from '../lib/room.ts';
+import { expectedPos, type Submit, type PlayerState, type QueueItem, type User } from '../lib/room.ts';
 import { findYoutube, fmtTime, thumb } from '../lib/util.ts';
 import { TV } from './Player.tsx';
 import { Icon } from './Icon.tsx';
 
 interface AddProps {
   canControl: boolean;
-  playing: boolean; // что-то включено — есть что пропускать
+  openBatch: (text: string) => void;
+  submit: Submit;
+  notify: (text: string) => void;
+  online: boolean;
+  item: string | null; // что-то включено — есть что пропускать
   send: (m: Record<string, unknown>) => void;
 }
 
 /** Поле для ссылки над плеером: в очередь (ничего не играет — сразу включится) и «Скип» текущего видео. */
-export function QueueAdd({ canControl, playing, send }: AddProps) {
+export function QueueAdd({ canControl, item, send, submit, notify, online, openBatch }: AddProps) {
+  const [sending, setSending] = useState(false);
   const [url, setUrl] = useState('');
   const [bad, setBad] = useState(false); // ссылка не похожа на YouTube — поле не очищаем
 
-  const add = () => {
+  const add = async () => {
     const v = url.trim();
-    if (!v) return;
+    if (!v || sending || !online || !canControl) return;
+    if (/\s/.test(v) || v.includes('list=') && !findYoutube(v)) return openBatch(v);
     if (!/^[\w-]{11}$/.test(v) && !findYoutube(v)) return setBad(true);
-    send({ t: 'add', url: v, mode: 'end' });
-    setUrl('');
+    setSending(true);
+    const error = await submit({ t: 'add', url: v, mode: 'end' });
+    setSending(false);
+    if (error) return notify(error);
+    setUrl(current => current === url ? '' : current);
   };
 
   return (
@@ -34,6 +43,14 @@ export function QueueAdd({ canControl, playing, send }: AddProps) {
       <label className={bad ? 'q-field px px-well is-bad' : 'q-field px px-well'}>
         <Icon name="link" />
         <input
+          id="add-url"
+          onPaste={e => {
+            const raw = e.clipboardData.getData('text').trim();
+            if (/\s/.test(raw) || (raw.includes('list=') && !findYoutube(raw))) {
+              e.preventDefault();
+              openBatch(raw);
+            }
+          }}
           value={url}
           onChange={(e) => (setUrl(e.target.value), setBad(false))}
           placeholder={canControl ? 'Вставь ссылку на YouTube' : 'Добавлять видео могут ведущий и модераторы'}
@@ -47,10 +64,13 @@ export function QueueAdd({ canControl, playing, send }: AddProps) {
       {/* гостю без прав кнопки ни к чему: подсказка в поле уже говорит, кто может добавлять */}
       {canControl && (
         <div className="q-modes">
-          <button type="submit" className="btn btn-primary btn-sm" disabled={!url.trim()}>
-            <Icon name="plus" /> В очередь
+          <button className="btn btn-ghost btn-sm" type="button" disabled={!canControl} onClick={() => openBatch(url.trim())} title="Несколько ссылок, плейлист или поиск">
+            <Icon name="list" /> Импорт
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!playing} onClick={() => send({ t: 'skip' })} title="Следующее видео">
+          <button type="submit" className="btn btn-primary btn-sm" disabled={!online || sending || !canControl || !url.trim()}>
+            <Icon name="plus" /> {sending ? 'Добавляю…' : 'В очередь'}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!item || !online} onClick={() => send({ t: 'skip', item })} title="Следующее видео">
             <Icon name="skip" /> Скип
           </button>
         </div>
@@ -171,6 +191,8 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
                   <button onClick={() => send({ t: 'move', id: it.id, to: 0 })} title="Поставить следующим" aria-label="Поставить следующим" disabled={i === 0}>
                     <Icon name="up" />
                   </button>
+                  <button onClick={() => send({ t: 'move', id: it.id, to: i - 1 })} title="Выше" aria-label="Выше" disabled={i === 0}>↑</button>
+                  <button onClick={() => send({ t: 'move', id: it.id, to: i + 1 })} title="Ниже" aria-label="Ниже" disabled={i === queue.length - 1}>↓</button>
                   <button onClick={() => send({ t: 'remove', id: it.id })} title="Убрать" aria-label="Убрать из очереди">
                     <Icon name="x" />
                   </button>

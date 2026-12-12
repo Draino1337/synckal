@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ChatMsg } from '../lib/room.ts';
+import type { ChatMsg, Submit } from '../lib/room.ts';
 import { findYoutube, thumb } from '../lib/util.ts';
 import { Icon } from './Icon.tsx';
 
@@ -8,7 +8,9 @@ interface Props {
   you: string | null;
   canControl: boolean;
   on: boolean; // вкладка чата открыта: пока она скрыта, прокрутить список нельзя — догоняем при открытии
-  send: (m: Record<string, unknown>) => void;
+  submit: Submit;
+  notify: (text: string) => void;
+  online: boolean;
 }
 
 const hhmm = (ts: number) => new Date(ts).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
@@ -33,14 +35,15 @@ function Text({ text }: { text: string }) {
   );
 }
 
-export function Chat({ chat, you, canControl, on, send }: Props) {
+export function Chat({ chat, you, canControl, on, submit, notify, online }: Props) {
+  const [sending, setSending] = useState(false);
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // прокручен ли чат до конца — тогда новые сообщения его прокручивают
   const [emo, setEmo] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const sentAt = useRef(0); // сервер молча выбрасывает сообщение через < 350 мс после прошлого — такое не шлём, текст остаётся в поле
+  const sentAt = useRef(0); // при частых нажатиях оставляем текст в поле до следующей отправки
 
   useEffect(() => {
     const el = list.current;
@@ -134,7 +137,7 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
               <p className="msg-text">
                 <Text text={m.text} />
                 {yt && (
-                  <button className="msg-add" onClick={() => send({ t: 'add', url: yt, mode: 'end' })} title="Добавить в очередь">
+                  <button className="msg-add" onClick={() => submit({ t: 'add', url: yt, mode: 'end' }).then(error => error && notify(error))} title="Добавить в очередь">
                     <Icon name="plus" size={12} /> в очередь
                   </button>
                 )}
@@ -153,17 +156,21 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
       <form
         ref={form}
         className="chat-form q-field px px-well"
-        onSubmit={(e) => {
+        onSubmit={async (e) => {
           e.preventDefault();
           const t = text.trim();
-          if (!t || Date.now() - sentAt.current < 500) return;
+          if (!t || sending || !online || Date.now() - sentAt.current < 500) return;
           sentAt.current = Date.now();
-          send({ t: 'chat', text: t });
-          setText('');
+          setSending(true);
+          const error = await submit({ t: 'chat', text: t });
+          setSending(false);
+          if (error) return notify(error);
+          setText(current => current === text ? '' : current);
           setEmo(false);
           stick.current = true;
         }}
       >
+        {(!online || sending) && <small role="status">{online ? 'Отправка…' : 'Нет связи'}</small>}
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение…" maxLength={500} aria-label="Сообщение в чат" />
         <button
           className={emo ? 'chat-emo-btn is-open' : 'chat-emo-btn'}
@@ -185,7 +192,7 @@ export function Chat({ chat, you, canControl, on, send }: Props) {
             ))}
           </div>
         )}
-        <button className="chat-send" type="submit" aria-label="Отправить" disabled={!text.trim()}>
+        <button className="chat-send" type="submit" aria-label="Отправить" disabled={!text.trim() || sending || !online}>
           <Icon name="arrow" size={14} />
         </button>
       </form>

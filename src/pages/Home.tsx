@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { go, link } from '../router.ts';
-import { roomFromInput, thumb } from '../lib/util.ts';
+import { createRoom, roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Den, type Channel } from '../components/Den.tsx';
 import { ScatterWord } from '../components/ScatterWord.tsx';
@@ -66,6 +66,10 @@ function RoomCard({ r }: { r: ListedRoom }) {
 
 export function Home() {
   const [code, setCode] = useState('');
+  const [listed, setListed] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [updated, setUpdated] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
@@ -80,13 +84,23 @@ export function Home() {
   // список комнат обновляется раз в 5 секунд, пока вкладка видна
   useEffect(() => {
     let dead = false;
-    const load = () => {
-      if (document.hidden) return;
-      fetch('/api/rooms')
-        .then((r) => (r.ok ? r.json() : Promise.reject()))
-        // ответ без массива (ошибка сервера, прокси) не затирает последний хороший список
-        .then((d) => !dead && setRooms((prev) => (Array.isArray(d?.rooms) ? d.rooms : (prev ?? []))))
-        .catch(() => !dead && setRooms((prev) => prev ?? []));
+    let loading = false;
+    const load = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
+      try {
+        const r = await fetch('/api/rooms', { signal: AbortSignal.timeout(8000) });
+        const d = r.ok && await r.json();
+        if (!Array.isArray(d?.rooms)) throw Error();
+        if (dead) return;
+        setRooms(d.rooms);
+        setUpdated(new Date().toLocaleTimeString('ru-RU'));
+        setFailed(false);
+      } catch {
+        if (!dead) setFailed(true);
+      } finally {
+        loading = false;
+      }
     };
     load();
     const id = setInterval(load, 5000);
@@ -96,18 +110,16 @@ export function Home() {
       clearInterval(id);
       document.removeEventListener('visibilitychange', load);
     };
-  }, []);
+  }, [refresh]);
 
   const create = async () => {
     setBusy(true);
     setErr('');
     try {
-      const r = await fetch('/api/new', { method: 'POST' });
-      if (!r.ok) throw new Error(String(r.status));
-      go(`/r/${(await r.json()).room}`);
-    } catch {
+      go(await createRoom(listed));
+    } catch (error) {
       setBusy(false);
-      setErr('Сервер не отвечает. Если сайт долго не открывали, он просыпается — попробуй через полминуты.');
+      setErr(error instanceof Error && error.name === 'Error' ? error.message : 'Сервер не отвечает. Попробуй ещё раз.');
     }
   };
 
@@ -123,9 +135,16 @@ export function Home() {
           </h1>
 
           <div className="hero-cta">
-            <button className="btn btn-primary" onClick={create} disabled={busy}>
-              <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
-            </button>
+            <div className="room-create">
+              <button className="btn btn-primary" onClick={create} disabled={busy}>
+                <Icon name="plus" /> {busy ? 'Создаём…' : 'Создать комнату'}
+              </button>
+              <select value={listed ? 'public' : 'link'} aria-label="Видимость комнаты" disabled={busy} onChange={e => setListed(e.target.value === 'public')}>
+                <option value="public">На главной</option>
+                <option value="link">Только по ссылке</option>
+              </select>
+            </div>
+            {!listed && <small className="room-hint">Войти сможет любой, у кого есть ссылка. На главной комнаты не будет.</small>}
             <form
               className="join"
               onSubmit={(e) => {
@@ -165,10 +184,14 @@ export function Home() {
         <h2 id="rooms-h" className="label">
           Комнаты{rooms && rooms.length > 0 ? ` · ${rooms.length}` : ''}
         </h2>
-        {rooms === null ? (
+        {failed && <div className="rooms-failed" role="alert">
+          Не удалось обновить комнаты.{updated && ' Последнее обновление в ' + updated}
+          <button className="btn btn-sm btn-ghost" onClick={() => setRefresh(n => n + 1)}>Повторить</button>
+        </div>}
+        {failed && !rooms?.length ? null : rooms === null ? (
           <p className="rooms-none">Загружаем…</p>
         ) : rooms.length === 0 ? (
-          <p className="rooms-none">Сейчас никто не смотрит. Создай комнату — она появится здесь.</p>
+          <p className="rooms-none">Сейчас никто не смотрит. Создай комнату и пригласи друзей.</p>
         ) : (
           <div className="rooms-grid">
             {rooms.map((r) => (

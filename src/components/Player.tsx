@@ -13,6 +13,8 @@ interface Props {
   send: (m: Record<string, unknown>) => void;
   notify: (text: string) => void;
   info: VideoInfo | null;
+  invite: () => void;
+  copied: boolean;
   onDur?: (d: number) => void; // длина видео наружу — для карточки «сейчас» в очереди
 }
 
@@ -29,7 +31,7 @@ const DRIFT_PAUSED = 0.15; // на паузе перемотка ничего н
  * и не путалось с подстройкой. Раз в 250 мс сверяем плеер с состоянием комнаты:
  * то ли видео, играет/пауза, скорость, позиция (с поправкой на серверные часы).
  */
-export function Player({ player, serverNow, canControl, send, notify, info, onDur }: Props) {
+export function Player({ player, serverNow, canControl, send, notify, info, onDur, invite, copied }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
@@ -81,7 +83,13 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     seekTarget.current = null;
     return t;
   };
-  const endedRev = useRef(-1);
+  const lastEnd = useRef({ rev: -1, at: 0 });
+  const reportEnd = (s: PlayerState) => {
+    if (!canRef.current || !s.playing || !s.item || loaded.current !== s.item) return;
+    if (lastEnd.current.rev === s.rev && Date.now() - lastEnd.current.at < 2000) return;
+    lastEnd.current = { rev: s.rev, at: Date.now() };
+    sendRef.current({ t: 'ended', item: s.item, rev: s.rev });
+  };
   const playSince = useRef(0); // когда начали безуспешно запускать воспроизведение
   const errorRef = useRef<number | null>(null);
 
@@ -192,10 +200,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
               // запоздавший конец прошлого ролика: комната уже на новом, и до его конца далеко — не пропускаем
               const d = e.target.getDuration();
               if (d > 0 && expectedPos(s, serverNow()) < d - 5) return;
-              if (s.playing && canRef.current && endedRev.current !== s.rev) {
-                endedRev.current = s.rev;
-                sendRef.current({ t: 'ended', rev: s.rev });
-              }
+              reportEnd(s);
             }
           },
           onPlaybackQualityChange: (e: { data: string }) => setActual(e.data),
@@ -227,8 +232,9 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     const want = expectedPos(s, serverNow());
 
     // новое видео
-    if (loaded.current !== s.videoId) {
-      loaded.current = s.videoId;
+    if (loaded.current !== s.item) {
+      loaded.current = s.item;
+      seekTarget.current = null;
       fail(null);
       lastSeek.current = Date.now();
       if (s.playing) {
@@ -252,15 +258,11 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     if (s.playing) {
       // время ролика вышло, а «ended» не пришёл (вкладка была в фоне) — сообщаем сами
       if (d > 0 && want > d + 2) {
-        // без прав сервер «ended» отклонит — не помечаем отправленным: получив корону, сообщим сами
-        if (canRef.current && endedRev.current !== s.rev) {
-          endedRev.current = s.rev;
-          sendRef.current({ t: 'ended', rev: s.rev });
-        }
+        reportEnd(s);
         return;
       }
       if (st !== S.PLAYING && st !== S.BUFFERING) {
-        if (st === S.ENDED && want >= d - 1) return;
+        if (st === S.ENDED && d > 0 && want >= d - 1) return reportEnd(s);
         p.playVideo();
         if (!playSince.current) playSince.current = Date.now();
         else if (Date.now() - playSince.current > 2500) {
@@ -343,7 +345,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   useEffect(() => {
     forceSeek.current = true;
     sync();
-  }, [player.rev, player.videoId, sync]);
+  }, [player.rev, player.videoId, canControl, sync]);
 
   // тик: подстройка и обновление полосы времени
   useEffect(() => {
@@ -468,7 +470,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     const tag = (e.target as HTMLElement).tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
     // пробел на кнопке или ссылке нажимает её саму — иначе вышло бы два действия сразу
     if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A')) return;
     if (e.key === ' ' || e.key === 'k' || e.key === 'л') toggle();
@@ -559,13 +561,16 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           <div className="pl-empty">
             <pre className="pl-tv" aria-hidden="true">{TV}</pre>
             <b>Пока ничего не играет</b>
-            <span>Вставь ссылку на YouTube сверху — видео включится у всех.</span>
+            {canControl ? <div className="empty-acts">
+              <button className="btn btn-primary btn-sm" onClick={() => document.getElementById('add-url')?.focus()}>Вставить ссылку</button>
+              <button className="btn btn-ghost btn-sm" onClick={invite}>{copied ? 'Скопировано' : 'Пригласить друга'}</button>
+            </div> : <span>Видео могут включить ведущий и модераторы.</span>}
           </div>
         )}
         {has && error !== null && (
           <div className="pl-msg">
             <b>{YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>
-            <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip' })} disabled={!canControl}>
+            <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip', item: player.item })} disabled={!canControl}>
               <Icon name="skip" /> Пропустить
             </button>
           </div>
@@ -620,7 +625,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           </button>
           <button
             className="pl-btn"
-            onClick={() => send({ t: 'skip' })}
+            onClick={() => send({ t: 'skip', item: player.item })}
             disabled={!has || !canControl}
             title={canControl ? 'Следующее видео' : 'Нет прав'}
             aria-label="Пропустить"
@@ -634,7 +639,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             <input type="range" min={0} max={100} value={muted ? 0 : vol} aria-label="Громкость" onChange={(e) => (setVol(Number(e.target.value)), setMuted(false))} style={{ '--p': `${muted ? 0 : vol}%` } as React.CSSProperties} />
           </div>
           <span className="pl-time">
-            {fmtTime(shown)} <i>/</i> {fmtTime(dur)}
+            {fmtTime(shown)}<span className="pl-total"> <i>/</i> {fmtTime(dur)}</span>
           </span>
           <span className="pl-gap" />
           <button
@@ -664,7 +669,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             className="pl-rate"
             value={player.rate}
             disabled={!has || !canControl}
-            onChange={(e) => send({ t: 'rate', rate: Number(e.target.value) })}
+            onChange={(e) => send({ t: 'rate', item: player.item, rate: Number(e.target.value) })}
             aria-label="Скорость"
           >
             {RATES.map((r) => (

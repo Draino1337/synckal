@@ -3,3 +3,7 @@ dist/
 *.log
 .env
 .claude/settings.local.json
+
+.synckal/
+test-results/
+playwright-report/

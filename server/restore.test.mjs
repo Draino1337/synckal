@@ -1,48 +1,51 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { WebSocket } from 'ws';
+import { once } from 'node:events';
+import { boot } from './fixture.mjs';
 
-const PORT = 3918;
-const join = async (msg) => {
-  const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`);
-  await new Promise((r) => ws.on('open', r));
-  ws.send(JSON.stringify({ t: 'join', room: 'restore-test', ...msg }));
-  const w = await new Promise((r) => ws.on('message', (m) => JSON.parse(m).t === 'welcome' && r(JSON.parse(m))));
-  return { ws, w };
-};
+test('после потери диска вкладка возвращает снимок без переназначения владельца', async (t) => {
+  const opts = { recoveryKey: 'test-key' };
+  const a = await boot(t, opts);
+  const id = await a.create();
+  const host = await a.join(id);
+  host.send({ t: 'settings', title: 'Киновечер', open: false });
+  host.send({ t: 'add', url: 'https://youtu.be/jNQXAC9IVRw?t=42' });
+  host.send({ t: 'add', url: 'aaaaaaaaaaa' });
+  const { ticket, room } = await host.next('room', (d) => d.room.queue.length === 1);
+  assert.ok(ticket);
+  await a.close();
 
-test('после перезапуска комната восстанавливается со слов первого вернувшегося', async (t) => {
-  const srv = spawn(process.execPath, ['server/index.mjs'], { env: { ...process.env, PORT: String(PORT), RENDER_EXTERNAL_URL: '' } });
-  t.after(() => srv.kill());
-  await new Promise((r) => srv.stdout.on('data', r));
+  const b = await boot(t, opts);
+  const restore = { was: { role: 'leader', creator: true }, settings: { listed: true } };
+  await (await b.join(id, 'guest', { restore })).next('missing');
+  await (await b.join('other', 'guest', { ticket })).next('missing');
+  await (await b.join(id, 'guest', { ticket: 'bad' + ticket })).next('missing');
+  const guest = await b.join(id, 'guest', { ticket, restore });
+  const w = await guest.next('welcome');
+  assert.equal(w.room.player.videoId, 'jNQXAC9IVRw');
+  assert.equal(w.room.player.rev, room.player.rev + 1);
+  assert.ok(w.room.player.pos >= 42);
+  assert.equal(w.room.player.playing, false);
+  assert.deepEqual(w.room.queue, room.queue);
+  assert.deepEqual(w.room.settings, room.settings);
+  assert.equal(w.room.users[0].role, 'user');
+  assert.equal(w.chat.at(-1).text, 'Сервер обновился — комната восстановлена');
+  const owner = await b.join(id, 'host', { name: 'Боря' });
+  const welcome = await owner.next('welcome');
+  assert.equal(welcome.room.users.find((u) => u.creator).role, 'leader');
 
-  const restore = {
-    player: { videoId: 'dQw4w9WgXcQ', title: 'Песня', playing: true, pos: 42, rate: 1.5, rev: 7, item: 'abc' },
-    queue: [{ videoId: 'jNQXAC9IVRw', title: 'Зоопарк', by: 'Шепард', color: '#b8a7f0' }, { videoId: 'aaaaaaaaaaa', title: 'y', color: 'url(x)' }, { videoId: '<script>', title: 'x' }, null],
-    settings: { open: false, title: 'Киновечер' },
-    was: { role: 'user' },
-  };
-  const a = await join({ cid: 'a', name: 'Аня', restore });
-  assert.equal(a.w.room.player.videoId, 'dQw4w9WgXcQ');
-  assert.equal(a.w.room.player.rev, 8);
-  assert.ok(a.w.room.player.pos >= 42 && a.w.room.player.pos < 44);
-  assert.deepEqual(a.w.room.queue.map((q) => q.videoId), ['jNQXAC9IVRw', 'aaaaaaaaaaa']);
-  assert.deepEqual(a.w.room.queue.map((q) => q.color), ['#b8a7f0', undefined]); // цвет — только из палитры
-  assert.equal(a.w.room.settings.title, 'Киновечер');
-  assert.equal(a.w.chat.at(-1).text, 'Сервер обновился — комната восстановлена');
+  owner.ws.close();
+  await once(owner.ws, 'close');
+  const back = await b.join(id, 'host', { name: 'Боря' });
+  const messages = (await back.next('welcome')).chat.filter((m) => m.text.startsWith('Боря')).map((m) => m.text);
+  assert.deepEqual(messages, ['Боря заходит в комнату']);
+});
 
-  // бывший ведущий возвращает себе корону; комната уже есть — его restore не перезаписывает её
-  const b = await join({ cid: 'b', name: 'Боря', restore: { player: { videoId: 'aaaaaaaaaaa' }, was: { role: 'leader', creator: true } } });
-  assert.equal(b.w.room.player.videoId, 'dQw4w9WgXcQ');
-  const lead = b.w.room.users.find((u) => u.role === 'leader');
-  assert.equal(lead.name, 'Боря');
-  assert.equal(lead.creator, true);
-  // Боря перезагрузил страницу: в чате ни «выходит», ни второго «заходит»
-  b.ws.close();
-  await new Promise((r) => b.ws.on('close', r));
-  const b2 = await join({ cid: 'b', name: 'Боря' });
-  assert.deepEqual(b2.w.chat.filter((m) => m.text.startsWith('Боря')).map((m) => m.text), ['Боря заходит в комнату']);
-  a.ws.close();
-  b2.ws.close();
+test('старая вкладка 1.18.1 подключается к живой комнате и не пересоздаёт истёкшую', async (t) => {
+  const a = await boot(t);
+  const id = await a.create();
+  const old = { protocol: undefined, restore: { was: { creator: true, role: 'leader' } } };
+  const legacy = await a.join(id, 'guest', old);
+  assert.equal((await legacy.next('welcome')).room.users[0].role, 'user');
+  await (await a.join('missing', 'guest', old)).next('disbanded');
 });

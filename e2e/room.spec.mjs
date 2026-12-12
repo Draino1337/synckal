@@ -1,0 +1,252 @@
+import { test, expect } from '@playwright/test';
+
+// Два независимых клиента. Управляем временем и событиями плеера без сети и рекламы.
+async function setup(page, name) {
+  await page.route('https://**', (route) => route.abort());
+  await page.addInitScript((name) => {
+    localStorage.setItem('synckal:name', name);
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        window.socket = this;
+        this.addEventListener('message', (e) => {
+          if (window.dropAck && JSON.parse(e.data).t === 'ack') {
+            window.dropAck = false;
+            e.stopImmediatePropagation();
+            this.close();
+          }
+        });
+      }
+    };
+    window.YT = {
+      Player: class {
+        state = -1;
+        pos = 0;
+        at = Date.now();
+        rate = 1;
+        constructor(el, { events }) {
+          window.player = this;
+          this.events = events;
+          setTimeout(events.onReady, 0);
+        }
+        change(state, pos = this.getCurrentTime()) {
+          this.pos = pos;
+          this.at = Date.now();
+          this.state = state;
+          this.events.onStateChange({ data: state, target: this });
+        }
+        loadVideoById(v) {
+          this.id = v.videoId;
+          this.change(1, v.startSeconds);
+        }
+        cueVideoById(v) {
+          this.id = v.videoId;
+          this.change(5, v.startSeconds);
+        }
+        playVideo() {
+          this.change(1);
+        }
+        pauseVideo() {
+          this.change(2);
+        }
+        stopVideo() {
+          this.change(-1);
+        }
+        seekTo(pos) {
+          this.change(this.state, pos);
+        }
+        getDuration() {
+          return 120;
+        }
+        getPlayerState() {
+          return this.state;
+        }
+        getCurrentTime() {
+          return this.pos + (this.state === 1 ? ((Date.now() - this.at) / 1000) * this.rate : 0);
+        }
+        getPlaybackRate() {
+          return this.rate;
+        }
+        setPlaybackRate(rate) {
+          this.change(this.state);
+          this.rate = rate;
+        }
+        getVideoLoadedFraction() {
+          return 1;
+        }
+        setVolume() {}
+        mute() {}
+        unMute() {}
+        destroy() {}
+        unloadModule() {}
+        loadModule() {}
+      },
+    };
+  }, name);
+}
+async function add(page, id) {
+  const field = page.getByLabel('Ссылка на видео YouTube');
+  await field.fill(id);
+  await field.press('Enter');
+  await expect(field).toHaveValue('');
+}
+test('приглашение, синхронизация, переподключение и переход', async ({ page, browser }) => {
+  const guest = await browser.newPage();
+  await setup(page, 'Анна');
+  await setup(guest, 'Борис');
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  await expect(page.locator('.room')).toBeVisible();
+  await guest.goto(page.url());
+  await expect(guest.locator('.room')).toBeVisible();
+  await add(page, 'aaaaaaaaaaa');
+  await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+  await add(page, 'bbbbbbbbbbb');
+  await expect(guest.locator('.feed-tab em')).toHaveText('1');
+  await page.getByLabel('Пауза', { exact: true }).click();
+  await guest.waitForFunction(() => window.player.state === 2);
+  await page.keyboard.press('ArrowRight');
+  await Promise.all(
+    [page, guest].map((p) =>
+      p.waitForFunction(() => window.player.state === 2 && window.player.getCurrentTime() >= 5, undefined, { timeout: 2000 }),
+    ),
+  );
+  const [a, b] = await Promise.all([page, guest].map((p) => p.evaluate(() => window.player.getCurrentTime())));
+  expect(Math.abs(a - b)).toBeLessThan(0.2);
+  const ms = await guest.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const start = performance.now(),
+          prev = window.socket;
+        prev.close();
+        const tick = setInterval(() => {
+          if (window.socket !== prev && window.socket.readyState === 1 && !document.querySelector('.room-warn')) {
+            clearInterval(tick);
+            resolve(Math.round(performance.now() - start));
+          }
+        }, 10);
+      }),
+  );
+  console.log({ pausedDrift: Math.abs(a - b), reconnectMs: ms });
+  await page.getByLabel('Играть', { exact: true }).click();
+  await guest.waitForFunction(() => window.player.state === 1);
+  await page.locator('.q-modes button').filter({ hasText: 'Скип' }).click();
+  await guest.waitForFunction(() => window.player.id === 'bbbbbbbbbbb');
+  await guest.close();
+});
+
+test('ошибка списка, повтор, старая ссылка и скрытая комната', async ({ page }) => {
+  await setup(page, 'Анна');
+  await page.route('**/api/rooms', (r) => r.abort(), { times: 1 });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Не удалось');
+  await page.getByText('Повторить').click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.goto('/r/oldroom');
+  await expect(page.getByRole('heading', { name: 'Комната больше не существует' })).toBeVisible();
+  await page.getByText('Создать новую').click();
+  await page.getByLabel('Настройки комнаты').click();
+  await expect(page.getByLabel('Показывать комнату на главной')).not.toBeChecked();
+  const id = page.url().split('/').at(-1);
+  expect((await (await page.request.get('/api/rooms')).json()).rooms.some((r) => r.id === id)).toBe(false);
+});
+
+test('мобильная очередь, пакет ссылок, поиск и импорт', async ({ browser, baseURL }, testInfo) => {
+  const page = await browser.newPage({ baseURL, viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
+  await setup(page, 'Анна');
+  await page.goto('/');
+  await page.getByLabel('Видимость комнаты').selectOption('link');
+  await expect(page.locator('.room-create select')).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath('home.png') });
+  await page.getByText('Создать комнату').click();
+  await page.getByText('Вставить ссылку').click();
+  await expect(page.locator('#add-url')).toBeFocused();
+  const fits = await page.locator('.pl-row').evaluate((el) => el.scrollWidth <= el.clientWidth);
+  expect(fits).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath('empty.png') });
+  await page.getByText('Импорт', { exact: true }).click();
+  await page
+    .getByLabel('Список ссылок')
+    .fill('aaaaaaaaaaa bbbbbbbbbbb ccccccccccc ошибка ddddddddddd eeeeeeeeeee fffffffffff ggggggggggg неверно hhhhhhhhhhh');
+  await expect(page.getByText('Неверная ссылка')).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath('import.png') });
+  await page.getByText('Добавить выбранные').click();
+  await expect(page.getByLabel('Список ссылок')).toHaveValue('ошибка\nневерно');
+  await page.getByLabel('Закрыть', { exact: true }).click();
+  await expect(page.locator('.feed-tab em')).toHaveText('7');
+  await page.getByRole('tab', { name: /Очередь/ }).click();
+  const titles = page.locator('.q-title');
+  await expect(titles.nth(2)).toHaveText('ddddddddddd');
+  await page.getByLabel('Выше', { exact: true }).nth(2).click();
+  await expect(titles.nth(1)).toHaveText('ddddddddddd');
+  await page.screenshot({ path: testInfo.outputPath('queue.png') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByText('Импорт', { exact: true }).click();
+  await page.getByText('Поиск', { exact: true }).click();
+  await page.getByLabel('Запрос').fill('котик');
+  await page.getByText('Найти', { exact: true }).click();
+  await page.getByText(/Результат/).click();
+  await page.getByText('Добавить выбранные').click();
+  await expect(titles.last()).toHaveText('sssssssssss');
+  await page.getByText('Импорт', { exact: true }).click();
+  await page.getByText('Плейлист', { exact: true }).click();
+  await page.getByLabel('Ссылка на плейлист').fill('https://www.youtube.com/playlist?list=PLtest');
+  await page.getByText('Загрузить', { exact: true }).click();
+  await page.getByText('Добавить выбранные').click();
+  await expect(titles.last()).toHaveText('ppppppppppp');
+  await page.close();
+});
+
+test('при обрыве связи остаются черновики, после возврата подтверждения не дублируются', async ({ page }) => {
+  await setup(page, 'Саша');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  const draft = page.getByLabel('Сообщение в чат');
+  const link = page.locator('#add-url');
+  await draft.fill('Привет!');
+  await link.fill('aaaaaaaaaaa');
+  await page.evaluate(() => window.socket.close());
+  await expect(page.locator('.room-warn')).toBeVisible();
+  await expect(page.getByLabel('Отправить', { exact: true })).toBeDisabled();
+  await expect(page.locator('.room-warn')).toHaveCount(0);
+  await expect(draft).toHaveValue('Привет!');
+  await expect(link).toHaveValue('aaaaaaaaaaa');
+  await page.evaluate(() => {
+    window.dropAck = true;
+  });
+  await draft.press('Enter');
+  await expect(page.locator('.room-warn')).toBeVisible();
+  await expect(page.locator('.room-warn')).toHaveCount(0);
+  await page.evaluate(() => {
+    window.dropAck = true;
+  });
+  await link.press('Enter');
+  await expect(draft).toHaveValue('');
+  await expect(link).toHaveValue('');
+  await expect(page.locator('.msg-text').filter({ hasText: 'Привет!' })).toHaveCount(1);
+  await expect(page.locator('.now-title')).toHaveText('aaaaaaaaaaa');
+  await expect(page.locator('.feed-tab em')).toHaveText('0');
+});
+
+test('после ухода ведущего зритель завершает текущий ролик без второго пропуска', async ({ page, browser }) => {
+  const guest = await browser.newPage();
+  await setup(page, 'Анна');
+  await setup(guest, 'Борис');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await expect(page.locator('.room')).toBeVisible();
+  await page.getByLabel('Настройки комнаты').click();
+  await page.locator('.tgl').first().click();
+  await expect(page.getByLabel('Управлять плеером и очередью могут все')).not.toBeChecked();
+  await guest.goto(page.url());
+  await expect(guest.locator('#add-url')).toBeDisabled();
+  for (const id of ['https://youtu.be/aaaaaaaaaaa?t=119', 'bbbbbbbbbbb', 'ccccccccccc']) await add(page, id);
+  await expect(guest.locator('.feed-tab em')).toHaveText('2');
+  await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+  await guest.evaluate(() => window.player.change(0, 120));
+  await expect(guest.locator('.now-title')).toHaveText('aaaaaaaaaaa');
+  await page.close();
+  await expect(guest.locator('.now-title')).toHaveText('bbbbbbbbbbb');
+  await expect(guest.locator('.feed-tab em')).toHaveText('1');
+  await guest.close();
+});
