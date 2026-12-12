@@ -6,7 +6,7 @@ import { fmtTime, store } from '../lib/util.ts';
 import { EmptyPlayer } from './EmptyPlayer.tsx';
 import { Icon } from './Icon.tsx';
 import { storyFrame, type VideoInfo } from '../lib/videoInfo.ts';
-import { QualityMenu, frameGeometry, qLabel, type Quality } from './Quality.tsx';
+import { QualityButton, QualityHint, QualityPanel } from './Quality.tsx';
 
 interface Props {
   player: PlayerState;
@@ -36,7 +36,6 @@ const DRIFT_PAUSED = 0.15; // на паузе перемотка ничего н
 export function Player({ player, serverNow, canControl, send, notify, info, onDur, invite, copied }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const screen = useRef<HTMLDivElement>(null);
   const yt = useRef<YT.Player | null>(null);
   const [ready, setReady] = useState(false);
   // Своё действие (пауза, перемотка) применяем сразу и держим, пока сервер не пришлёт новое состояние
@@ -119,23 +118,15 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const ccRef = useRef(cc);
   ccRef.current = cc;
   const [ytState, setYtState] = useState<number>(S.UNSTARTED);
-  // качество: YouTube выбирает его по размеру плеера (setPlaybackQuality давно не работает),
-  // поэтому рисуем плеер в нужном разрешении и масштабируем под экран
-  const [quality, setQuality] = useState<Quality>(() => {
-    const q = store.get('q');
-    return q === 'large' || q === 'hd720' || q === 'hd1080' || q === 'hd1440' || q === 'hd2160' ? q : 'auto';
-  });
-  const [levels, setLevels] = useState<string[]>([]);
+  const [settingsItem, setSettingsItem] = useState<string | null>(null);
+  const native = settingsItem !== null && settingsItem === player.item && error === null;
   const [actual, setActual] = useState('');
-  const [flash, setFlash] = useState(0); // крупная надпись с новым качеством поверх видео
+  const bar = useRef<HTMLDivElement>(null);
   const [playingItem, setPlayingItem] = useState<string | null>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
-    const el = screen.current!;
-    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    setSettingsItem(null);
+    setActual('');
+  }, [player.item]);
 
   /** включает/выключает модуль субтитров; YouTube грузит его заново с каждым видео, поэтому зовём часто */
   const applyCc = useCallback(() => {
@@ -169,7 +160,8 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         width: '100%',
         height: '100%',
         playerVars: {
-          controls: 0,
+          controls: 1,
+          hl: 'ru',
           disablekb: 1,
           rel: 0,
           playsinline: 1,
@@ -188,8 +180,6 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             if (e.data === S.PLAYING) {
               started.current = loaded.current;
               setPlayingItem(loaded.current);
-              const lv = e.target.getAvailableQualityLevels?.() ?? [];
-              setLevels(lv.filter((q) => q !== 'auto'));
               fail(null);
               applyCc();
               applyVol(); // новое видео может прийти со своей громкостью
@@ -471,7 +461,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       setWaiting(s.playing && st === S.BUFFERING);
       setYtState(st);
       const q = p.getPlaybackQuality?.();
-      if (q && q !== 'unknown') setActual(q);
+      if (q && started.current === s.item) setActual(q);
     }, 250);
     return () => clearInterval(id);
   }, [sync, ready, serverNow]);
@@ -493,10 +483,6 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     store.set('vol', String(vol));
     store.set('muted', muted ? '1' : '0');
   }, [vol, muted, blocked, ready, applyVol]);
-
-  useEffect(() => {
-    store.set('q', quality);
-  }, [quality]);
 
   useEffect(() => {
     store.set('cc', cc ? '1' : '0');
@@ -573,11 +559,17 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     sync();
   };
 
+  const closeSettings = () => {
+    setSettingsItem(null);
+    requestAnimationFrame(() => bar.current?.querySelector<HTMLButtonElement>('.pl-qbtn')?.focus({ preventScroll: true }));
+  };
+
   // горячие клавиши, когда фокус не в поле ввода
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
     const tag = (e.target as HTMLElement).tagName;
     if (document.querySelector('dialog[open]') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (native && e.key === 'Escape') return closeSettings();
     // пробел на кнопке или ссылке нажимает её саму — иначе вышло бы два действия сразу
     if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A')) return;
     if (e.key === ' ' || e.key === 'k' || e.key === 'л') toggle();
@@ -640,17 +632,13 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     const timer = window.setTimeout(() => setStandby(false), 440);
     return () => clearTimeout(timer);
   }, [has, standby, skipReveal]);
-  const geo = frameGeometry(size, quality);
   const poster = !ready || ytState === S.CUED || ytState === S.UNSTARTED || ytState === S.ENDED;
 
   return (
     <div className={full ? 'pl is-full' : 'pl'} ref={box}>
-      <div className="pl-screen" ref={screen}>
-        <div
-          className="pl-yt"
-          ref={host}
-          style={{ width: geo.w, height: geo.h, transform: `translateY(${-geo.m * geo.s}px) scale(${geo.s})` }}
-        />
+      <div className="pl-screen">
+        {native && <QualityHint />}
+        <div className="pl-yt" ref={host} inert={!native} />
         {/* вместо заставки YouTube с красной кнопкой и концовки с рекомендациями — своя обложка */}
         {has && poster && error === null && (
           <div className="pl-poster">
@@ -693,15 +681,11 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           </button>
         )}
         {has && waiting && !error && <div className="pl-wait" aria-label="Загрузка" />}
-        {flash > 0 && (
-          <div key={flash} className="pl-qflash" aria-hidden="true">
-            {qLabel(quality)}
-          </div>
-        )}
-        {has && <VideoReveal key={player.item} ready={playingItem === player.item} skip={skipReveal} />}
+        {has && <VideoReveal key={player.item} ready={playingItem === player.item} skip={skipReveal || native} />}
       </div>
 
-      <div className="pl-bar">
+      <div className="pl-bar" ref={bar}>
+        {native && <QualityPanel actual={actual} close={closeSettings} />}
         {player.live ? (
           <div className="pl-live">
             <b>LIVE</b>
@@ -785,7 +769,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
               <Icon name="yt" size={18} />
             </button>
           )}
-          <QualityMenu quality={quality} levels={levels} actual={actual} disabled={!has} onPick={(q) => (setQuality(q), setFlash((n) => n + 1))} />
+          <QualityButton actual={actual} disabled={!has || !ready || error !== null} open={() => setSettingsItem(player.item)} />
           {!player.live && <>
           <button className="pl-btn pl-sync" onClick={resync} disabled={!has} title="Догнать остальных" aria-label="Синхронизировать">
             <Icon name="sync" size={18} />

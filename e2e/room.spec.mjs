@@ -24,7 +24,8 @@ async function setup(page, name) {
         pos = 0;
         at = Date.now();
         rate = 1;
-        constructor(el, { events }) {
+        constructor(el, { events, playerVars }) {
+          this.controls = playerVars.controls;
           window.player = this;
           this.events = events;
           setTimeout(events.onReady, 0);
@@ -115,6 +116,21 @@ test('приглашение, синхронизация, переподключ
   await expect(reveal).toHaveCount(0);
   await add(page, 'bbbbbbbbbbb');
   await expect(guest.locator('.feed-tab em')).toHaveText('1');
+  // Выбор качества локален даже у гостя, размеры плеера остаются прежними.
+  const quality = guest.getByRole('button', { name: /Качество YouTube/ });
+  const before = await guest.locator('.pl').boundingBox();
+  expect(await guest.evaluate(() => window.player.controls)).toBe(1);
+  await quality.click();
+  await expect(guest.locator('.pl-shield')).toBeHidden();
+  await expect(guest.locator('.pl-yt')).not.toHaveAttribute('inert');
+  expect(await guest.locator('.pl').boundingBox()).toEqual(before);
+  await guest.evaluate(() => window.player.events.onPlaybackQualityChange({ data: 'hd2160' }));
+  await expect(guest.locator('.pl-resolution')).toContainText('4K');
+  await expect(page.locator('.pl-settings')).toHaveCount(0);
+  await guest.getByRole('button', { name: 'Готово' }).click();
+  await expect(quality).toHaveText('4K');
+  await expect(guest.locator('.pl-shield')).toBeVisible();
+  expect(await guest.locator('.pl').boundingBox()).toEqual(before);
   await page.getByLabel('Пауза', { exact: true }).click();
   await guest.waitForFunction(() => window.player.state === 2);
   await page.keyboard.press('ArrowRight');
@@ -145,10 +161,13 @@ test('приглашение, синхронизация, переподключ
   await page.getByLabel('Играть', { exact: true }).click();
   await guest.waitForFunction(() => window.player.state === 1);
   await expect(reveal).toHaveCount(0);
+  await quality.click();
   await page.locator('.q-modes button').filter({ hasText: 'Скип' }).click();
   await guest.waitForFunction(() => window.player.id === 'bbbbbbbbbbb');
   await expect(reveal).toBeVisible();
   await expect(reveal).toHaveCount(0);
+  await expect(quality).toHaveText('Качество');
+  await expect(guest.locator('.pl-settings')).toHaveCount(0);
   await guest.close();
 });
 

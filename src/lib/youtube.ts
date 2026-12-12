@@ -27,9 +27,7 @@ declare global {
       getVideoLoadedFraction(): number;
       loadModule(name: string): void;
       unloadModule(name: string): void;
-      getPlaybackQuality(): string;
-      getAvailableQualityLevels(): string[];
-      setPlaybackQuality(q: string): void;
+      getPlaybackQuality?(): string;
       destroy(): void;
     }
     interface PlayerEvent {

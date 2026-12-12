@@ -1,111 +1,62 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Icon } from './Icon.tsx';
 
-export type Quality = 'auto' | 'tiny' | 'small' | 'medium' | 'large' | 'hd720' | 'hd1080' | 'hd1440' | 'hd2160';
+const labels = new Map(Object.entries({
+  tiny: '144p', small: '240p', medium: '360p', large: '480p',
+  hd720: '720p', hd1080: '1080p', hd1440: '1440p', hd2160: '4K', hd4320: '8K',
+}));
 
-const HEIGHT: Record<Exclude<Quality, 'auto'>, number> = {
-  tiny: 144,
-  small: 240,
-  medium: 360,
-  large: 480,
-  hd720: 720,
-  hd1080: 1080,
-  hd1440: 1440,
-  hd2160: 2160,
-};
-// ниже 480p встроенный плеер не опускается, как его ни уменьшай, — такие пункты не показываем
-const ALL: Exclude<Quality, 'auto'>[] = ['hd2160', 'hd1440', 'hd1080', 'hd720', 'large'];
-
-export const qLabel = (q: string) => (q === 'auto' ? 'Авто' : q === 'hd2160' ? '4K' : HEIGHT[q as keyof typeof HEIGHT] ? `${HEIGHT[q as keyof typeof HEIGHT]}p` : '');
-const chip = (q: string) => (q === 'hd2160' ? '4K' : q === 'hd1440' ? 'QHD' : q === 'hd1080' || q === 'hd720' ? 'HD' : null);
-
-/**
- * Размер и масштаб iframe. YouTube берёт качество по размеру плеера в физических пикселях,
- * так что для «1080p» плеер раскладывается на 1080 / devicePixelRatio точек в высоту и ужимается
- * transform-ом под экран. Сверху и снизу плеер на m точек выше экрана: туда уезжают заголовок,
- * «Поделиться» и «Смотреть на YouTube», которые YouTube показывает поверх видео, а видео
- * (16:9 по ширине) остаётся видно целиком.
- */
-export function frameGeometry(box: { w: number; h: number }, q: Quality) {
-  const w = box.w || 640;
-  const h = box.h || 360;
-  const videoH = Math.min(h, (w * 9) / 16);
-  const s = q === 'auto' ? 1 : videoH / (HEIGHT[q] / (window.devicePixelRatio || 1));
-  const lw = w / s;
-  const lh = h / s;
-  const m = Math.round(Math.max(64, (videoH / s) * 0.14));
-  return { w: lw, h: lh + 2 * m, m, s };
-}
-
-interface Props {
-  quality: Quality;
-  levels: string[];
-  actual: string;
-  disabled: boolean;
-  onPick: (q: Quality) => void;
-}
-
-/** Кнопка качества с выпадающим пиксельным меню. */
-export function QualityMenu({ quality, levels, actual, disabled, onPick }: Props) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const known = ALL.filter((q) => levels.includes(q));
-  const options: Quality[] = ['auto', ...(known.length ? known : ALL)];
-  const shown = quality === 'auto' ? actual : quality;
-  const badge = chip(shown);
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
-    document.addEventListener('pointerdown', away);
-    document.addEventListener('keydown', esc);
-    return () => {
-      document.removeEventListener('pointerdown', away);
-      document.removeEventListener('keydown', esc);
-    };
-  }, [open]);
-
+// Уровень доступен только в некоторых версиях встроенного плеера.
+export function QualityButton({ actual, disabled, open }: { actual: string; disabled: boolean; open: () => void }) {
+  const label = labels.get(actual);
+  const title = label ? `Качество YouTube · сейчас ${label}` : 'Качество YouTube';
   return (
-    <div className="pl-q" ref={root}>
-      <button
-        className={open ? 'pl-btn pl-qbtn is-open' : 'pl-btn pl-qbtn'}
-        onClick={() => setOpen((v) => !v)}
-        disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={`Качество: ${qLabel(quality)}`}
-        title="Качество видео"
-      >
-        <Icon name="gear" size={16} />
-        <span className="pl-qval">{quality === 'auto' ? 'Авто' : qLabel(quality)}</span>
-        {badge && <b className={'pl-qchip' + (shown === 'hd2160' || shown === 'hd1440' ? ' is-top' : '')}>{badge}</b>}
+    <button className="pl-btn pl-qbtn" onClick={open} disabled={disabled} aria-label={title} title={title}>
+      <Icon name="gear" size={16} />
+      <span>{label ?? 'Качество'}</span>
+    </button>
+  );
+}
+
+export function QualityPanel({ actual, close }: { actual: string; close: () => void }) {
+  const label = labels.get(actual);
+  return (
+    <div className="pl-settings" role="group" aria-label="Настройка качества YouTube">
+      <div className="pl-guide">
+        <Icon name="gear" size={18} />
+        <span>Настройки YouTube</span>
+        <Icon name="arrow" size={14} />
+        Качество
+      </div>
+      <span className="pl-resolution" aria-live="polite">
+        {label && <><span>Сейчас</span> <b>{label}</b></>}
+      </span>
+      <button className="pl-done" autoFocus onClick={close}>
+        <Icon name="check" size={16} /> Готово
       </button>
-      {open && (
-        <div className="pl-qmenu" role="menu" aria-label="Качество">
-          <div className="pl-qhead">
-            <span>Качество</span>
-            {actual && <em>сейчас {qLabel(actual)}</em>}
-          </div>
-          {options.map((q, i) => (
-            <button
-              key={q}
-              role="menuitemradio"
-              aria-checked={q === quality}
-              className={q === quality ? 'pl-qopt is-on' : 'pl-qopt'}
-              style={{ '--i': i } as React.CSSProperties}
-              onClick={() => {
-                onPick(q);
-                setOpen(false);
-              }}
-            >
-              <i className="pl-qdot" />
-              <span>{qLabel(q)}</span>
-              {q === 'auto' ? <small>по размеру экрана</small> : chip(q) && <b className={'pl-qchip' + (q === 'hd2160' || q === 'hd1440' ? ' is-top' : '')}>{chip(q)}</b>}
-            </button>
-          ))}
-        </div>
-      )}
+    </div>
+  );
+}
+
+// Клики внутри iframe не всплывают. При переходе фокуса в YouTube убираем подсказку.
+export function QualityHint() {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const hide = () => setVisible(false);
+    const timer = window.setTimeout(hide, 6500);
+    window.addEventListener('blur', hide, { once: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('blur', hide);
+    };
+  }, []);
+  if (!visible) return null;
+  return (
+    <div className="pl-quality-hint" role="status">
+      <span>Тут выбери качество</span>
+      <svg viewBox="0 0 84 54" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 48 Q58 53 77 5 M61 12 L77 5 L81 22" />
+      </svg>
     </div>
   );
 }
