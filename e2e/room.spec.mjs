@@ -388,19 +388,19 @@ test('черновик чата сохраняется при переходе �
   await page.getByText('Создать комнату').click();
   const field = page.getByLabel('Сообщение в чат');
   await expect(page.locator('.chat .feed-empty')).toHaveCount(0);
-  const checkSky = async (opacity) => {
-    const sky = page.locator('.feed-sky');
-    await expect(sky).toHaveCSS('filter', 'blur(6px)');
-    await expect(sky).toHaveCSS('opacity', opacity);
+  const checkBackground = async (color) => {
+    await expect.poll(() => page.locator('.feed').evaluate(
+      el => getComputedStyle(el, '::after').backgroundColor
+    )).toBe(color);
   };
-  await checkSky('0.72');
+  await checkBackground('rgb(21, 19, 33)');
   await field.fill('Всем привет!');
   await page.getByRole('button', { name: 'Смайлики' }).click();
   await page.getByRole('button', { name: '🍿' }).click();
   await expect(field).toBeFocused();
   await expect(page.locator('.msg-text')).toHaveCount(0);
   await page.getByRole('tab', { name: /Очередь/ }).click();
-  await checkSky('0.72');
+  await checkBackground('rgb(21, 19, 33)');
   await expect(page.locator('.q .feed-empty')).toHaveText('Очередь пуста');
   await expect(page.locator('.q .feed-empty button, .q .feed-empty svg')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Чат' }).click();
@@ -408,9 +408,9 @@ test('черновик чата сохраняется при переходе �
   await field.press('Enter');
   await expect(page.locator('.msg-text')).toHaveText('Всем привет!🍿');
   await expect(page.locator('.chat .feed-empty')).toHaveCount(0);
-  await checkSky('0.38');
+  await checkBackground('rgb(16, 15, 25)');
   await page.getByRole('tab', { name: /Очередь/ }).click();
-  await checkSky('0.38');
+  await checkBackground('rgb(16, 15, 25)');
 });
 
 test('плеер и чат сохраняют умеренную ширину и равные поля', async ({ page }) => {
@@ -434,5 +434,168 @@ test('плеер и чат сохраняют умеренную ширину и
     expect(width - feed.x - feed.width).toBeCloseTo(video.x, 0);
     expect(feed.y + feed.height).toBeLessThanOrEqual(height);
     await expect(page.locator('.pl-bar')).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test('дальняя перемотка не откатывается при устаревшем времени YouTube', async ({ page, browser }) => {
+  const guest = await browser.newPage();
+  try {
+    await setup(page, 'Анна');
+    await setup(guest, 'Борис');
+    await page.goto('/');
+    await page.getByText('Создать комнату').click();
+    await expect(page.locator('.room')).toBeVisible();
+    await guest.goto(page.url());
+    await expect(guest.locator('.room')).toBeVisible();
+    await add(page, 'aaaaaaaaaaa');
+    await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+    const slider = page.getByLabel('Перемотка');
+    await expect(slider).toHaveAttribute('max', '120');
+    await page.evaluate(() => {
+      const p = window.player;
+      p.seeks = [];
+      p.seekTo = pos => {
+        p.seeks.push(pos);
+        p.change(3, pos);
+      };
+    });
+    const box = await slider.boundingBox();
+    await slider.click({ position: { x: box.width * 0.8, y: box.height / 2 } });
+    const position = () => slider.evaluate(el => Number(el.value));
+    await expect.poll(position).toBeGreaterThan(90);
+    await guest.waitForFunction(() => window.player.getCurrentTime() > 90);
+    // При загрузке iframe сначала показал цель, затем снова отдал старое время.
+    await page.waitForTimeout(3100);
+    await page.evaluate(() => window.player.change(3, 4));
+    await page.waitForTimeout(500);
+    expect(await position()).toBeGreaterThan(90);
+    await page.getByRole('button', { name: 'Пауза', exact: true }).click();
+    await guest.waitForFunction(() => window.player.state === 2);
+    expect(await guest.evaluate(() => window.player.getCurrentTime())).toBeGreaterThan(90);
+    expect(await page.evaluate(() => window.player.seeks)).toHaveLength(1);
+
+    // Новая перемотка назад важнее незавершённой. Первую команду iframe игнорирует.
+    await page.evaluate(() => {
+      const p = window.player;
+      p.change(2, p.seeks[0]);
+      p.seekTo = pos => {
+        p.seeks.push(pos);
+        if (p.seeks.length > 2) p.change(2, pos);
+      };
+    });
+    await slider.click({ position: { x: box.width * 0.2, y: box.height / 2 } });
+    await expect.poll(position).toBeLessThan(30);
+    await page.waitForFunction(() => window.player.getCurrentTime() < 30, null, { timeout: 5000 });
+    await guest.waitForFunction(() => window.player.getCurrentTime() < 30);
+    expect(await page.evaluate(() => window.player.seeks)).toHaveLength(3);
+  } finally {
+    await guest.close();
+  }
+});
+
+test('после перемотки клик в поле ссылки не возвращает старое время', async ({ page }) => {
+  await setup(page, 'Анна');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await add(page, 'aaaaaaaaaaa');
+  const slider = page.getByLabel('Перемотка');
+  await expect(slider).toHaveAttribute('max', '120');
+  await page.evaluate(() => {
+    const send = window.socket.send.bind(window.socket);
+    window.commands = [];
+    window.socket.send = msg => {
+      if (JSON.parse(msg).t === 'seek') window.commands.push(JSON.parse(msg).pos);
+      send(msg);
+    };
+  });
+  await slider.click();
+  // Chromium может доставить завершающий change уже после pointerup.
+  await slider.evaluate(el => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '59.9');
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect.poll(() => slider.evaluate(el => Number(el.value))).toBeGreaterThan(62);
+  await page.getByLabel('Ссылка на видео YouTube').focus();
+  await expect(slider).not.toBeFocused();
+  expect(await page.evaluate(() => window.commands)).toHaveLength(1);
+  await slider.press('ArrowRight');
+  await expect.poll(() => page.evaluate(() => window.commands.length)).toBe(2);
+});
+
+test('зависание у зрителя не откатывает комнату, повтор ограничен и работает локально', async ({ page, browser }) => {
+  test.setTimeout(40000);
+  const guest = await browser.newPage();
+  try {
+    await setup(page, 'Анна');
+    await setup(guest, 'Борис');
+    await page.goto('/');
+    await page.getByText('Создать комнату').click();
+    await expect(page.locator('.room')).toBeVisible();
+    await guest.goto(page.url());
+    await expect(guest.locator('.room')).toBeVisible();
+    await add(page, 'aaaaaaaaaaa');
+    await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+    await guest.evaluate(() => {
+      const p = window.player;
+      window.oldPlayer = p;
+      p.seeks = [];
+      p.seekTo = pos => {
+        p.seeks.push(pos);
+        p.change(3, 1);
+      };
+    });
+    const slider = page.getByLabel('Перемотка');
+    await expect(slider).toHaveAttribute('max', '120');
+    await slider.click();
+    const retry = guest.getByRole('button', { name: 'Повторить у меня' });
+    await expect(retry).toBeVisible({ timeout: 20000 });
+    const seeks = await guest.evaluate(() => window.player.seeks);
+    expect(seeks).toHaveLength(2);
+    expect(seeks[1] - seeks[0]).toBeGreaterThan(7);
+    expect(await guest.getByLabel('Перемотка').evaluate(el => Number(el.value))).toBeGreaterThan(65);
+    await retry.click();
+    await guest.waitForFunction(() => window.player !== window.oldPlayer && window.player.state === 1);
+    await guest.evaluate(() => window.oldPlayer.events.onError({ data: 5 }));
+    await expect(guest.locator('.pl-msg')).toHaveCount(0);
+    const [hostPos, guestPos] = await Promise.all([page, guest].map(p => p.evaluate(() => window.player.getCurrentTime())));
+    expect(hostPos).toBeGreaterThan(74);
+    expect(Math.abs(hostPos - guestPos)).toBeLessThan(1);
+  } finally {
+    await guest.close();
+  }
+});
+
+test('после долгой буферизации зритель сам догоняет комнату', async ({ page, browser }) => {
+  const guest = await browser.newPage();
+  try {
+    await setup(page, 'Анна');
+    await setup(guest, 'Борис');
+    await page.goto('/');
+    await page.getByText('Создать комнату').click();
+    await expect(page.locator('.room')).toBeVisible();
+    await guest.goto(page.url());
+    await expect(guest.locator('.room')).toBeVisible();
+    await add(page, 'aaaaaaaaaaa');
+    await guest.waitForFunction(() => window.player?.id === 'aaaaaaaaaaa');
+    await guest.evaluate(() => {
+      const p = window.player;
+      p.seeks = [];
+      p.seekTo = pos => {
+        p.seeks.push(pos);
+        if (p.seeks.length === 1) p.change(3, pos);
+        else p.change(1, pos);
+      };
+    });
+    const slider = page.getByLabel('Перемотка');
+    await expect(slider).toHaveAttribute('max', '120');
+    await slider.click();
+    await guest.waitForFunction(() => window.player.seeks.length === 2, null, { timeout: 12000 });
+    await guest.waitForFunction(() => window.player.getCurrentTime() > 70);
+    const [a, b] = await Promise.all([page, guest].map(p => p.evaluate(() => window.player.getCurrentTime())));
+    expect(Math.abs(a - b)).toBeLessThan(0.75);
+    expect(await guest.evaluate(() => window.player.seeks)).toHaveLength(2);
+    await expect(guest.locator('.pl-msg, .pl-wait')).toHaveCount(0);
+  } finally {
+    await guest.close();
   }
 });

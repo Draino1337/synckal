@@ -1,3 +1,4 @@
+import { checkSeek, trackSeek } from '../lib/seek.ts';
 import { VideoReveal } from './VideoReveal.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { expectedPos, type PlayerState } from '../lib/room.ts';
@@ -65,24 +66,20 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const seekLead = useRef(0.3); // с — на сколько перематывать вперёд: пока видео догружается, остальные уходят дальше
   const measureLead = useRef(false);
   const nudging = useRef(false);
-  // Куда последний раз перематывали. Пока YouTube догружает это место, getCurrentTime() бывает,
-  // что ещё отдаёт старое время — ползунок стоял бы там, хотя видео уже в новой точке.
-  const seekTarget = useRef<{ from: number; to: number; at: number } | null>(null);
-  const seekP = (p: YT.Player, to: number) => {
-    const from = p.getCurrentTime();
+  const seekTarget = useRef<ReturnType<typeof trackSeek> | null>(null);
+  const [stalled, setStalled] = useState(false);
+  const [instance, setInstance] = useState(0);
+  const lastCorrection = useRef(0);
+  const seekP = (p: YT.Player, to: number, retry = false) => {
+    const s = P.current;
+    seekTarget.current = s.live ? null : trackSeek(to, s.playing, retry, expectedPos(s, serverNow()));
+    setStalled(false);
+    lastSeek.current = Date.now();
     p.seekTo(to, true);
-    seekTarget.current = { from, to, at: Date.now() };
+    setCur(to);
   };
-  /** время плеера; сразу после перемотки, пока он не дошёл до новой точки, — сама точка */
-  const playerTime = (p: YT.Player) => {
-    const t = p.getCurrentTime();
-    const g = seekTarget.current;
-    // «старое» время — то, что ближе к месту, откуда уходили (оно тоже успело уйти вперёд), чем к новой точке
-    const old = g && g.from + (Date.now() - g.at) / 1000;
-    if (g && old !== null && Math.abs(t - g.to) > 1.5 && Math.abs(t - old) < Math.abs(t - g.to) && Date.now() - g.at < 10_000) return g.to;
-    seekTarget.current = null;
-    return t;
-  };
+  // Не передаём устаревшее время iframe на сервер при паузе или следующей перемотке.
+  const playerTime = (p: YT.Player) => seekTarget.current?.to ?? p.getCurrentTime();
   const started = useRef<string | null>(null);
   const lastEnd = useRef({ rev: -1, at: 0 });
   const reportEnd = (s: PlayerState) => {
@@ -108,7 +105,11 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   // иначе «перетаскивание» зависало и превью застревало на текущей позиции
   const [dragging, setDragging] = useState(false);
   const scrubRef = useRef<number | null>(null);
-  scrubRef.current = scrub;
+  useEffect(() => {
+    scrubRef.current = null;
+    setScrub(null);
+    setDragging(false);
+  }, [player.item, canControl]);
   const [vol, setVol] = useState(() => Number(store.get('vol') ?? 80));
   const [muted, setMuted] = useState(() => store.get('muted') === '1');
   const [full, setFull] = useState(false);
@@ -147,7 +148,17 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     setError(code);
   };
 
-  // плеер создаём один раз
+  // Ручное восстановление только на этом устройстве, без команд в комнату.
+  const restart = () => {
+    setSettingsItem(null);
+    setStalled(false);
+    setReady(false);
+    setWaiting(false);
+    setActual('');
+    fail(null);
+    setInstance(i => i + 1);
+  };
+
   useEffect(() => {
     let dead = false;
     const el = host.current!;
@@ -173,8 +184,9 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         events: {
           onReady: () => !dead && setReady(true),
           // модуль субтитров подгрузился — сразу применяем выбор
-          onApiChange: () => applyCc(),
+          onApiChange: () => !dead && applyCc(),
           onStateChange: (e: YT.PlayerEvent) => {
+            if (dead) return;
             setYtState(e.data);
             if (e.data === S.PLAYING) {
               started.current = loaded.current;
@@ -191,9 +203,9 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
               reportEnd(s);
             }
           },
-          onPlaybackQualityChange: (e: { data: string }) => setActual(e.data),
-          onError: (e: YT.PlayerEvent) => fail(e.data),
-          onAutoplayBlocked: () => setBlocked(true),
+          onPlaybackQualityChange: (e: { data: string }) => !dead && setActual(e.data),
+          onError: (e: YT.PlayerEvent) => !dead && fail(e.data),
+          onAutoplayBlocked: () => !dead && setBlocked(true),
         },
       });
     }, () => !dead && fail(-1));
@@ -204,7 +216,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       loaded.current = null;
       el.innerHTML = '';
     };
-  }, []);
+  }, [instance]);
 
   // У длинных эфиров getDuration() может на час опережать доступную
   // запись. Используем границу DVR из обновлений именно нашего iframe.
@@ -264,9 +276,13 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       progress.current = null;
       setDelay(null);
       seekTarget.current = null;
+      lastCorrection.current = 0;
+      measureLead.current = false;
+      setStalled(false);
       fail(null);
       lastSeek.current = Date.now();
       if (s.playing) {
+        if (!s.live && want > 1) seekTarget.current = trackSeek(want, true);
         // Без явного нуля YouTube сам начинает у края прямого эфира.
         p.loadVideoById(s.live || (!s.pos && want < 1) ? { videoId: s.videoId } : { videoId: s.videoId, startSeconds: want });
         playSince.current = Date.now();
@@ -280,7 +296,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
 
     const setRate = (r: number) => Math.abs(p.getPlaybackRate() - r) > 0.01 && p.setPlaybackRate(r);
     const st = p.getPlayerState();
-    const t = playerTime(p);
+    const t = p.getCurrentTime();
     const d = p.getDuration();
     // Некоторые watch-ссылки не содержат /live/. Если страница YouTube недоступна
     // серверу, сверяем флаг плеера и рост длительности уже запущенного видео.
@@ -301,13 +317,42 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     // После буферизации повторно сверяемся с часами комнаты.
     if (!s.live || !s.playing || st === S.PLAYING) forceSeek.current = false;
 
-    if (s.playing) {
-      // время ролика вышло, а «ended» не пришёл (вкладка была в фоне) — сообщаем сами
-      if (s.live && st === S.ENDED && started.current === s.item) return reportEnd(s);
-      if (!s.live && d > 0 && want > d + 2) {
-        reportEnd(s);
+    if (s.playing && s.live && st === S.ENDED && started.current === s.item) return reportEnd(s);
+    if (s.playing && !s.live && d > 0 && want > d + 2) return reportEnd(s);
+
+    const pending = seekTarget.current;
+    if (pending) {
+      const elapsed = (performance.now() - pending.at) / 1000;
+      const projected = pending.roomPos + (pending.playing ? elapsed * s.rate : 0);
+      // Подтверждение той же перемотки не должно обрывать загрузку.
+      // Новая команда из комнаты всегда важнее локального восстановления.
+      if (!s.live && !s.playing && pending.playing && Math.abs(want - pending.to) < DRIFT_PAUSED) {
+        p.pauseVideo();
+        seekTarget.current = trackSeek(want, false);
+        setStalled(false);
         return;
       }
+      const changed = hard && Math.abs(want - projected) > DRIFT_HARD;
+      if (!s.live && changed && pending.playing === s.playing && Math.abs(want - t) <= DRIFT_HARD) {
+        // Возврат на исходную секунду до загрузки: отменяем старый запрос,
+        // даже если iframe пока показывает именно нужное время.
+        seekP(p, want);
+        return;
+      }
+      if (!s.live && pending.playing === s.playing && !changed) {
+        const result = checkSeek(pending, st, t, s.rate);
+        if (result !== 'done') {
+          if (s.playing && (st === S.PAUSED || st === S.CUED)) p.playVideo();
+          if (!s.playing && st === S.PLAYING) p.pauseVideo();
+          if (result === 'retry') seekP(p, want, true);
+          if (result === 'stalled') setStalled(true);
+          return;
+        }
+      }
+      seekTarget.current = null;
+      setStalled(false);
+    }
+    if (s.playing) {
       // YouTube перематывает к ближайшему ключевому кадру. Зрителя,
       // опередившего остальных, ненадолго придерживаем без общей паузы.
       if (s.live && s.pos && progress.current?.seek !== false && t - want < 12 &&
@@ -366,12 +411,15 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       // первый кадр после перемотки показывает, хватило ли упреждения: поправляем его на будущее
       if (measureLead.current && st === S.PLAYING && Date.now() - lastSeek.current > 500) {
         measureLead.current = false;
-        seekLead.current = Math.min(2, Math.max(0, seekLead.current + diff));
+        if (Math.abs(diff) < DRIFT_SEEK) seekLead.current = Math.min(2, Math.max(0, seekLead.current + diff));
       }
       const gap = Date.now() - lastSeek.current;
-      if (Math.abs(diff) > (hard ? DRIFT_HARD : DRIFT_SEEK) && (hard || gap > (st === S.BUFFERING ? 6000 : 2000))) {
+      // Если догоняющая перемотка сама долго грузилась, даём ролику поиграть
+      // и сокращаем небольшой разрыв скоростью, без цикла новых загрузок.
+      const catchingUp = !hard && Date.now() - lastCorrection.current < 20_000 && Math.abs(diff) < 12;
+      if (!catchingUp && Math.abs(diff) > (hard ? DRIFT_HARD : DRIFT_SEEK) && (hard || gap > (st === S.BUFFERING ? 6000 : 2000))) {
+        lastCorrection.current = hard ? 0 : Date.now();
         seekP(p, withAds(noAds(want) + seekLead.current * s.rate));
-        lastSeek.current = Date.now();
         measureLead.current = true;
         nudging.current = false;
         setRate(s.rate);
@@ -382,14 +430,13 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       const ad = st === S.PLAYING && ads.find(([a, b]) => t >= a && t < b - 0.5);
       if (ad) {
         seekP(p, ad[1]);
-        lastSeek.current = Date.now();
         measureLead.current = false;
         return;
       }
       // небольшое расхождение догоняем скоростью: без скачка и догрузки, на слух незаметно
       let rate = s.rate;
       if (st === S.PLAYING && (Math.abs(diff) > DRIFT_NUDGE || (nudging.current && Math.abs(diff) > DRIFT_OK))) {
-        const k = Math.abs(diff) > 0.6 ? 0.1 : 0.05;
+        const k = catchingUp && diff > 1 ? 0.25 : Math.abs(diff) > 0.6 ? 0.1 : 0.05;
         rate = Math.min(2, Math.max(0.25, Math.round(s.rate * (1 + Math.sign(diff) * k) * 20) / 20));
       }
       nudging.current = rate !== s.rate;
@@ -412,10 +459,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       const shouldSeek = s.live
         ? hard && progress.current?.seek !== false && Math.abs(t - want) > 2
         : Math.abs(t - want) > DRIFT_PAUSED && (hard || Date.now() - lastSeek.current > 600);
-      if (shouldSeek) {
-        seekP(p, want);
-        lastSeek.current = Date.now();
-      }
+      if (shouldSeek) seekP(p, want);
     }
   }, [ready, serverNow]);
 
@@ -447,7 +491,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       const s = P.current;
       const st = p.getPlayerState();
       const cued = st === S.CUED || st === S.UNSTARTED;
-      setCur(cued ? expectedPos(s, serverNow()) : playerTime(p));
+      setCur(cued && !seekTarget.current ? expectedPos(s, serverNow()) : playerTime(p));
       setDur(p.getDuration() || 0);
       if (s.live) {
         const current = p.getCurrentTime();
@@ -554,6 +598,8 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
     } else setMuted((m) => !m);
   };
   const resync = () => {
+    if (stalled || error === 5 || error === -1) return restart();
+    seekTarget.current = null;
     forceSeek.current = true;
     sync();
   };
@@ -666,20 +712,27 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             <EmptyPlayer canControl={canControl} invite={invite} copied={copied} />
           </div>
         )}
-        {has && error !== null && (
+        {has && (error !== null || stalled) && (
           <div className="pl-msg">
-            <b>{YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>
-            <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip', item: player.item })} disabled={!canControl}>
-              <Icon name="skip" /> Пропустить
-            </button>
+            <b>{error === null ? 'YouTube долго загружает видео' : YT_ERRORS[error] ?? `Ошибка плеера (${error})`}</b>
+            {(error === null || error === 5 || error === -1) && (
+              <button className="btn btn-sm" onClick={restart}>
+                <Icon name="sync" /> Повторить у меня
+              </button>
+            )}
+            {error !== null && canControl && (
+              <button className="btn btn-ghost btn-sm" onClick={() => send({ t: 'skip', item: player.item })}>
+                <Icon name="skip" /> Пропустить
+              </button>
+            )}
           </div>
         )}
-        {has && blocked && (
+        {has && blocked && error === null && !stalled && (
           <button className="pl-unblock px px-raised hov" onClick={unblock}>
             <Icon name="mute" size={18} /> Браузер выключил звук — нажми, чтобы включить
           </button>
         )}
-        {has && waiting && !error && <div className="pl-wait" aria-label="Загрузка" />}
+        {has && waiting && !stalled && !error && <div className="pl-wait" aria-label="Загрузка" />}
         {has && <VideoReveal key={player.item} ready={playingItem === player.item} skip={skipReveal || native} />}
       </div>
 
@@ -719,12 +772,18 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             aria-label="Перемотка"
             aria-valuetext={fmtTime(shown)}
             onPointerDown={() => setDragging(true)}
-            onChange={(e) => {
-              scrubRef.current = Number(e.target.value);
+            // change может прийти после pointerup и заново записать уже отправленную позицию.
+            onInput={(e) => {
+              scrubRef.current = e.currentTarget.valueAsNumber;
               setScrub(scrubRef.current);
             }}
             onKeyUp={() => scrubRef.current !== null && commitScrub()}
-            onBlur={() => !dragging && scrubRef.current !== null && commitScrub()}
+            onBlur={() => {
+              if (!dragging) {
+                scrubRef.current = null;
+                setScrub(null);
+              }
+            }}
           />
         </div>}
         <div className="pl-row">
