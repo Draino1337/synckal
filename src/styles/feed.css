@@ -85,11 +85,11 @@
   overflow: hidden;
   clip-path: var(--px);
   pointer-events: none;
-  opacity: 0.22;
-  transition: opacity 0.6s;
+  filter: blur(6px);
+  opacity: 0.72;
 }
-.feed:has(.feed-body:not([hidden]) .feed-empty) .feed-sky {
-  opacity: 0.88;
+.feed:has(.chat-list .msg) .feed-sky {
+  opacity: 0.38;
 }
 .feed-sky canvas {
   display: block;
@@ -178,7 +178,7 @@
     opacity: 0.35;
   }
 }
-.chat-list:has(.feed-empty) {
+.chat-list:not(:has(.msg)) {
   padding-inline: 0;
 }
 .chat-form.q-field {
@@ -279,8 +279,28 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .feed {
+    --tab-ease: cubic-bezier(0.22, 0.75, 0.25, 1);
+  }
   .feed-slider {
-    transition: transform 0.28s cubic-bezier(0.22, 0.85, 0.25, 1);
+    transition: transform 340ms cubic-bezier(0.42, 0, 0.16, 1);
+  }
+  .feed-tab, .feed-tab em, .feed-tab svg {
+    transition: color 200ms ease, background-color 200ms ease;
+  }
+  .feed-sky {
+    transition: opacity 340ms ease;
+  }
+  /* Обе панели занимают одну ячейку. Повторный клик разворачивает переход с текущего кадра. */
+  .feed-body {
+    transition: opacity 210ms ease 85ms, transform 320ms var(--tab-ease), visibility 0s;
+  }
+  .feed-body[inert] {
+    transform: translateX(-16px);
+    transition: opacity 135ms ease-out, transform 200ms ease-out, visibility 0s 140ms;
+  }
+  .feed-body[inert]:has(.q) {
+    transform: translateX(16px);
   }
   .q-wave.is-playing i {
     animation: fa-beat 0.75s steps(4) infinite alternate;

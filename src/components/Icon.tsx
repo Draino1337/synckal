@@ -7,6 +7,7 @@ const P: Record<string, ReactNode> = {
   next: <path d="M2 2h2v1h2v1h2v1h1v1h1V2h3v12h-3v-4H9v1H8v1H6v1H4v1H2z" />,
   vol: <path d="M1 6h3V5h1V4h1V3h2v10H6v-1H5v-1H4v-1H1zM10 5h1v6h-1zM12 3h1v1h1v8h-1v1h-1z" />,
   mute: <path d="M1 6h3V5h1V4h1V3h2v10H6v-1H5v-1H4v-1H1zM10 5h1v1h1v1h1V6h1V5h1v1h-1v1h-1v2h1v1h1v1h-1v-1h-1V9h-1v1h-1v1h-1v-1h1V9h1V7h-1V6h-1z" />,
+  shrink: <path d="M4 1h2v5H1V4h3zM10 1h2v3h3v2h-5zM1 10h5v5H4v-3H1zM10 10h5v2h-3v3h-2z" />,
   full: <path d="M1 1h5v2H3v3H1zM10 1h5v5h-2V3h-3zM1 10h2v3h3v2H1zM13 10h2v5h-5v-2h3z" />,
   sync: <path d="M4 2h7v1h1v1h1v2h-2V5h-1V4H5v1H4v2h2v1H2V3h2zM10 8h4v5h-2v1H5v-1H4v-1H3v-2h2v1h1v1h5v-1h1V9h-2z" />,
   link: <path d="M3 5h5v2H4v2h4v2H3V10H2V6h1zM8 5h5v1h1v4h-1v1H8V9h4V7H8z" />,

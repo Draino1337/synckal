@@ -202,21 +202,18 @@ export function Room({ id }: { id: string }) {
               <Player invite={copy} copied={copied} player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
-            <div className="now-row">
-              {/* без видео подпись не нужна: «ничего не играет» уже написано в самом плеере */}
+            <div className={room.player.videoId ? 'now-row now-glass' : 'now-row'}>
               <div className="now">
                 {room.player.videoId && (
                   <>
                     <h2 className="now-title" title={room.player.title}>
                       {room.player.title}
                     </h2>
-                    <div className="now-meta">
-                      {room.player.author && <small>{room.player.author}</small>}
-                      <Votes info={info} />
-                    </div>
+                    {room.player.author && <small title={room.player.author}>{room.player.author}</small>}
                   </>
                 )}
               </div>
+              {room.player.videoId && <Votes info={info} />}
               <RoomCat
                 playing={!!room.player.videoId && room.player.playing}
                 users={room.users}
@@ -243,10 +240,10 @@ export function Room({ id }: { id: string }) {
               </button>
             </div>
             {/* обе вкладки держим смонтированными: не теряются прокрутка и недописанное сообщение */}
-            <div className="feed-body" hidden={tab !== 'chat'}>
+            <div className="feed-body" inert={tab !== 'chat'}>
               <Chat chat={chat} you={you} canControl={canControl} on={tab === 'chat'} submit={submit} notify={notify} online={online} />
             </div>
-            <div className="feed-body" hidden={tab !== 'queue'}>
+            <div className="feed-body" inert={tab !== 'queue'}>
               <Queue queue={room.queue} player={room.player} users={room.users} me={name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
             </div>
           </section>

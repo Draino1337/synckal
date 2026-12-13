@@ -214,6 +214,8 @@ test('мобильная очередь без импорта и переста�
   await page.getByText('Создать комнату').click();
   await page.getByText('Вставить ссылку').click();
   await expect(page.locator('#add-url')).toBeFocused();
+  await expect(page.locator('.pl-bar select')).toHaveCount(0);
+  await expect(page.locator('.pl-row').getByRole('button', { name: 'Пропустить' })).toHaveCount(0);
   const fits = await page.locator('.pl-row').evaluate((el) => el.scrollWidth <= el.clientWidth);
   expect(fits).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('empty.png') });
@@ -298,6 +300,7 @@ test('заставка, приглашение и переход из полно
   expect(await page.evaluate(() => window.inviteLink)).toBe(page.url());
 
   await page.getByLabel('Во весь экран').click();
+  await expect(page.getByLabel('Выйти из полноэкранного режима')).toBeVisible();
   await expect(page.locator('.pl.is-full')).toBeVisible();
   await empty.locator('.glitch').hover();
   await expect(empty.locator('canvas.scatter')).toBeVisible();
@@ -384,14 +387,20 @@ test('черновик чата сохраняется при переходе �
   await page.goto('/');
   await page.getByText('Создать комнату').click();
   const field = page.getByLabel('Сообщение в чат');
-  await expect(page.locator('.chat .feed-empty')).toHaveText('Здесь пока тихо');
-  await expect(page.locator('.chat .feed-empty button')).toHaveCount(0);
+  await expect(page.locator('.chat .feed-empty')).toHaveCount(0);
+  const checkSky = async (opacity) => {
+    const sky = page.locator('.feed-sky');
+    await expect(sky).toHaveCSS('filter', 'blur(6px)');
+    await expect(sky).toHaveCSS('opacity', opacity);
+  };
+  await checkSky('0.72');
   await field.fill('Всем привет!');
   await page.getByRole('button', { name: 'Смайлики' }).click();
   await page.getByRole('button', { name: '🍿' }).click();
   await expect(field).toBeFocused();
   await expect(page.locator('.msg-text')).toHaveCount(0);
   await page.getByRole('tab', { name: /Очередь/ }).click();
+  await checkSky('0.72');
   await expect(page.locator('.q .feed-empty')).toHaveText('Очередь пуста');
   await expect(page.locator('.q .feed-empty button, .q .feed-empty svg')).toHaveCount(0);
   await page.getByRole('tab', { name: 'Чат' }).click();
@@ -399,6 +408,9 @@ test('черновик чата сохраняется при переходе �
   await field.press('Enter');
   await expect(page.locator('.msg-text')).toHaveText('Всем привет!🍿');
   await expect(page.locator('.chat .feed-empty')).toHaveCount(0);
+  await checkSky('0.38');
+  await page.getByRole('tab', { name: /Очередь/ }).click();
+  await checkSky('0.38');
 });
 
 test('плеер и чат сохраняют умеренную ширину и равные поля', async ({ page }) => {

@@ -20,7 +20,6 @@ interface Props {
   onDur?: (d: number) => void; // длина видео наружу — для карточки «сейчас» в очереди
 }
 
-const RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 // Рассинхрон при воспроизведении (getCurrentTime точен до ~0,04 с):
 const DRIFT_OK = 0.05; // с — ближе этого считаем, что идём вровень
 const DRIFT_NUDGE = 0.1; // дальше — догоняем, чуть меняя скорость (YouTube принимает шаг 0,05)
@@ -620,7 +619,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       window.removeEventListener('pointercancel', up);
     };
   }, [dragging]);
-  const pct = dur ? (shown / dur) * 100 : 0;
+  const pct = dur ? Math.min(100, Math.max(0, (shown / dur) * 100)) : 0;
   const has = !!player.videoId;
   // При первом запуске небо проявляется поверх заставки, без вспышки обложки YouTube.
   const [standby, setStandby] = useState(!has);
@@ -718,6 +717,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             value={Math.min(shown, dur || 1)}
             disabled={!has || !canControl}
             aria-label="Перемотка"
+            aria-valuetext={fmtTime(shown)}
             onPointerDown={() => setDragging(true)}
             onChange={(e) => {
               scrubRef.current = Number(e.target.value);
@@ -728,23 +728,20 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
           />
         </div>}
         <div className="pl-row">
-          <button className="pl-btn" onClick={toggle} disabled={!has} aria-label={player.playing ? 'Пауза' : 'Играть'} title={canControl ? 'Пробел' : 'Нет прав'}>
-            <Icon name={player.playing ? 'pause' : 'play'} size={18} />
-          </button>
           <button
-            className="pl-btn"
-            onClick={() => send({ t: 'skip', item: player.item })}
-            disabled={!has || !canControl}
-            title={canControl ? 'Следующее видео' : 'Нет прав'}
-            aria-label="Пропустить"
+            className="pl-btn pl-play"
+            onClick={toggle}
+            disabled={!has}
+            aria-label={player.playing ? 'Пауза' : 'Играть'}
+            title={canControl ? (player.playing ? 'Пауза (Пробел)' : 'Играть (Пробел)') : 'Нет прав'}
           >
-            <Icon name="next" size={18} />
+            <Icon key={String(player.playing)} name={player.playing ? 'pause' : 'play'} size={20} />
           </button>
           <div className="pl-vol">
-            <button className="pl-btn" onClick={toggleMute} aria-label={muted || vol === 0 ? 'Включить звук' : 'Выключить звук'} title="M">
+            <button className="pl-btn" onClick={toggleMute} aria-label={muted || vol === 0 ? 'Включить звук' : 'Выключить звук'} title={muted || vol === 0 ? "Включить звук (M)" : "Выключить звук (M)"}>
               <Icon name={muted || vol === 0 ? 'mute' : 'vol'} size={18} />
             </button>
-            <input type="range" min={0} max={100} value={muted ? 0 : vol} aria-label="Громкость" onChange={(e) => (setVol(Number(e.target.value)), setMuted(false))} style={{ '--p': `${muted ? 0 : vol}%` } as React.CSSProperties} />
+            <input type="range" min={0} max={100} value={muted ? 0 : vol} aria-label="Громкость" aria-valuetext={(muted ? 0 : vol) + "%"} onChange={(e) => (setVol(Number(e.target.value)), setMuted(false))} style={{ '--p': `${muted ? 0 : vol}%` } as React.CSSProperties} />
           </div>
           {!player.live && <span className="pl-time">
             {fmtTime(shown)}<span className="pl-total"> <i>/</i> {fmtTime(dur)}</span>
@@ -758,7 +755,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             aria-label={cc ? 'Выключить субтитры' : 'Включить субтитры'}
             title="Субтитры (C)"
           >
-            CC
+            <span>CC</span>
           </button>
           {ytHref ? (
             <a className="pl-btn pl-ytl" href={ytHref} target="_blank" rel="noreferrer" title="Открыть на YouTube" aria-label="Открыть на YouTube">
@@ -770,26 +767,18 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
             </button>
           )}
           <QualityButton actual={actual} disabled={!has || !ready || error !== null} open={() => setSettingsItem(player.item)} />
-          {!player.live && <>
-          <button className="pl-btn pl-sync" onClick={resync} disabled={!has} title="Догнать остальных" aria-label="Синхронизировать">
-            <Icon name="sync" size={18} />
-          </button>
-          <select
-            className="pl-rate"
-            value={player.rate}
-            disabled={!has || !canControl}
-            onChange={(e) => send({ t: 'rate', item: player.item, rate: Number(e.target.value) })}
-            aria-label="Скорость"
+          {!player.live && (
+            <button className="pl-btn pl-sync" onClick={resync} disabled={!has} title="Догнать остальных" aria-label="Синхронизировать">
+              <Icon name="sync" size={18} />
+            </button>
+          )}
+          <button
+            className="pl-btn pl-full"
+            onClick={toggleFull}
+            aria-label={full ? 'Выйти из полноэкранного режима' : 'Во весь экран'}
+            title={full ? 'Свернуть (F)' : 'Во весь экран (F)'}
           >
-            {RATES.map((r) => (
-              <option key={r} value={r}>
-                {r}×
-              </option>
-            ))}
-          </select>
-          </>}
-          <button className="pl-btn" onClick={toggleFull} aria-label="Во весь экран" title="F">
-            <Icon name="full" size={18} />
+            <Icon name={full ? 'shrink' : 'full'} size={18} />
           </button>
         </div>
       </div>

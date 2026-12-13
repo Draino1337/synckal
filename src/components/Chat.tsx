@@ -145,12 +145,6 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
             </div>
           );
         })}
-        {/* Карточка первого видео оставляет место для начала разговора. */}
-        {rows.length <= 4 && chat.every((m) => m.sys || m.play) && (
-          <div className="feed-empty">
-            <h3>Здесь пока тихо</h3>
-          </div>
-        )}
       </div>
       <form
         ref={form}
