@@ -362,7 +362,8 @@
   position: absolute;
   inset: 0;
 }
-.pl-yt[inert] {
+/* Субтитры YouTube привязаны к нижней границе iframe. При включённом CC оставляем её в кадре. */
+.pl:not(:has(.pl-cc.is-on)) .pl-yt[inert] {
   inset-block: min(-72px, -15%);
 }
 /* Компактные элементы YouTube для мыши. На сенсорных экранах сохраняем крупные кнопки. */

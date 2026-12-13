@@ -599,3 +599,23 @@ test('после долгой буферизации зритель сам до�
     await guest.close();
   }
 });
+
+test('CC и клавиша C оставляют нижнюю границу YouTube в кадре вместе с субтитрами', async ({ page }) => {
+  await setup(page, 'Анна');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await add(page, 'aaaaaaaaaaa');
+  const cc = page.locator('.pl-cc');
+  const frame = page.locator('.pl-yt');
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(cc).toHaveAttribute('aria-pressed', 'false');
+    await cc.click();
+    await expect(cc).toHaveAttribute('aria-pressed', 'true');
+    await expect(frame).toHaveCSS('bottom', '0px');
+    await expect(frame).toHaveCSS('top', '0px');
+    await page.keyboard.press('c');
+    await expect(cc).toHaveAttribute('aria-pressed', 'false');
+    await expect(frame).not.toHaveCSS('bottom', '0px');
+  }
+});
