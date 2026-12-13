@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { go, link } from '../router.ts';
 import { createRoom, roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
-import { Den, type Channel } from '../components/Den.tsx';
+import { Saturn } from '../components/Saturn.tsx';
 import { ScatterWord } from '../components/ScatterWord.tsx';
 import type { Role } from '../lib/room.ts';
 
@@ -75,11 +75,6 @@ export function Home() {
   const [rooms, setRooms] = useState<ListedRoom[] | null>(null);
   const room = roomFromInput(code);
   const bad = code.trim() !== '' && !room;
-  // комнаты — каналы телевизора в сцене справа
-  const channels = useMemo<Channel[] | null>(
-    () => rooms?.map((r) => ({ id: r.id, title: r.title, video: r.video, videoId: r.videoId, playing: r.playing, people: r.users.length })) ?? null,
-    [rooms],
-  );
 
   // список комнат обновляется раз в 5 секунд, пока вкладка видна
   useEffect(() => {
@@ -160,7 +155,7 @@ export function Home() {
             </p>
           )}
         </div>
-        <Den channels={channels} />
+        <Saturn />
         <a
           href="#rooms"
           className="label home-more"

@@ -1,26 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { link } from '../router.ts';
-import { thumb } from '../lib/util.ts';
+import { cat } from './AsciiLogo.tsx';
+import { Icon } from './Icon.tsx';
+import film from './night-drive.webm';
+import poster from './night-drive.webp';
 
-/** Комната на главной для телевизора: что показывать на канале. */
-export interface Channel {
-  id: string;
-  title: string;
-  video: string;
-  videoId: string | null;
-  playing: boolean;
-  people: number;
-}
+/* Внутри Сатурна живёт старая ASCII-комната. Камин и свет видеокадра освещают
+   диван и кота. Экран отдельным слоем, чтобы при приближении видео оставалось резким. */
 
-/* Сцена на главной: тёмная комната, камин, старый телевизор на ножках, диван с большим рыжим котом и коврик.
-   Всё, кроме экрана и кошачьих глаз, — символы пиксельного шрифта на сетке. Предметы заданы
-   формулами расстояния до края; у каждой клетки есть материал и наклон поверхности, а символ и цвет
-   получаются из того, сколько света до неё доходит. Света два: телевизор — его цвет средний цвет того,
-   что сейчас на экране, поэтому комната окрашивается в цвет видео, — и тёплый мерцающий огонь в камине.
-   На экране — живые комнаты, как каналы: превью ролика в пикселях с растром, раз в несколько секунд
-   переключается через помехи; клик по экрану — войти в комнату, ручка справа — следующий канал.
-   Никого нет — «нет сигнала». Кот смотрит телевизор, глаза светятся отражённым светом; потом клюёт носом,
-   зевает и засыпает; просыпается от смены канала, если его погладить или потрогать. */
 
 // координаты сцены — в «u», одинаковых по обеим осям: сцена WU × 64 u. Клетка сетки — SC u в ширину
 // и вдвое больше в высоту; от размера клетки зависит, насколько крупные символы
@@ -54,10 +40,6 @@ const LX = (SU.x0 + SU.x1) / 2; // свет — из середины экран
 const LY = (SU.y0 + SU.y1) / 2;
 const LZ = 9;
 const KNOB0 = { x: 37.8, y: 19, r: 2.6 }; // в координатах телевизора; повыше, чтобы не пряталась за подлокотник
-const [kx, ky] = toW(TVG, KNOB0.x, KNOB0.y);
-const KNOB = { x: kx, y: ky, r: KNOB0.r * TVG.k };
-const SWITCH = 9; // с на канал
-const STATIC = 0.45; // с помех при переключении
 
 // без чёрточек и палочек: ими нарисованы края, а заливка должна читаться как свет, а не как линии
 const RAMP = ' .,:;+x%#@';
@@ -448,20 +430,7 @@ const S = (() => {
   return { ids, front, edge, nrm, mat, tex };
 })();
 
-/* ───── картинка на экране ───── */
-const BARS: RGB[] = [
-  [192, 192, 192],
-  [192, 192, 0],
-  [0, 192, 192],
-  [0, 192, 0],
-  [192, 0, 192],
-  [192, 0, 0],
-  [0, 0, 192],
-];
 const HEART = ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'];
-
-const people = (n: number) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'зритель' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'зрителя' : 'зрителей'}`;
-const label = (c: Channel) => (c.video ? c.video : 'ждут, кто включит видео') + ' · ' + people(c.people);
 
 type Mood = 'watch' | 'drowsy' | 'yawn' | 'sleep' | 'happy';
 interface Particle {
@@ -475,14 +444,47 @@ interface Particle {
   ch: string;
 }
 
-export function Den({ channels }: { channels: Channel[] | null }) {
+const rect = (x: number, y: number, right: number, bottom: number) => ({
+  left: x / WU * 100 + '%', top: y / (ROWS * 2 * SC) * 100 + '%',
+  width: (right - x) / WU * 100 + '%', height: (bottom - y) / (ROWS * 2 * SC) * 100 + '%',
+});
+
+export default function Den({ close }: { close: () => void }) {
+  const [near, setNear] = useState(false);
+  const movie = useRef<HTMLVideoElement>(null);
+  const progress = useRef<HTMLElement>(null);
+  const lastWheel = useRef(performance.now());
+  const api = useRef<{ pet(): void; stroke(): void } | null>(null);
   const box_ = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
-  const chans = useRef(channels);
-  chans.current = channels;
-  const api = useRef<{ next(): void; pet(): void; stroke(): void; hoverTv(on: boolean): void } | null>(null);
-  const [u, setU] = useState(0); // css-пикселей в одном u
-  const [cur, setCur] = useState<Channel | null>(null);
+
+  useEffect(() => {
+    const back = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey) return;
+      if ((event.key === 'Escape' && near) || event.key === '-') {
+        event.preventDefault();
+        if (near) setNear(false);
+        else close();
+      }
+      if (event.key === '+' || event.key === '=') setNear(true);
+    };
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey || !event.deltaY) return;
+      const now = performance.now();
+      const elapsed = now - lastWheel.current;
+      lastWheel.current = now;
+      if (elapsed < 300 || Math.abs(event.deltaY) < 3) return;
+      if (event.deltaY < 0) setNear(true);
+      else if (near) setNear(false);
+      else close();
+    };
+    document.addEventListener('keydown', back);
+    document.addEventListener('wheel', wheel, { passive: true });
+    return () => {
+      document.removeEventListener('keydown', back);
+      document.removeEventListener('wheel', wheel);
+    };
+  }, [near, close]);
 
   useEffect(() => {
     const canvas = cv.current!;
@@ -502,11 +504,12 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     solid.height = ROWS;
     const sctx2 = solid.getContext('2d')!;
     const simg = sctx2.createImageData(COLS, ROWS);
-    // экран: своя маленькая картинка, увеличивается без сглаживания
-    const scr = document.createElement('canvas');
-    const sx = scr.getContext('2d', { willReadFrequently: true })!;
-    let sw = 0, sh = 0, ps = 2;
-    let glass: HTMLCanvasElement; // растр, виньетка, блик и скруглённые углы поверх экрана
+    const video = movie.current!;
+    const sample = document.createElement('canvas');
+    sample.width = 8;
+    sample.height = 5;
+    const sx = sample.getContext('2d', { willReadFrequently: true })!;
+    let ps = 2;
     // свечение экрана на стене — своим слоем, который гаснет к краям холста: телевизор у самого края,
     // и без этого свет обрезается ровной рамкой
     const glowCv = document.createElement('canvas');
@@ -526,49 +529,24 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     const tvC: RGB = [0.45, 0.42, 0.6]; // цвет света экрана, плавно догоняет tvT
     const tvT: RGB = [0.45, 0.42, 0.6];
     let tvI = 0; // яркость
-    let idx = 0;
-    let curId = '';
-    let shown: Channel | null = null;
-    let switchAt = 0, staticUntil = 0, osdUntil = 0;
-    let kb = 0; // у каждого канала свой ход камеры по превью, пока ролик играет
     let mood: Mood = 'sleep', moodUntil = 0;
     let lift = 1, eyes = 0, blinkAt = 0, peekUntil = 0, twitchAt = 0, twitchEar = 0, twitchUntil = 0, zAt = 0;
-    let hoverTv = false, lastStroke = 0, hadAny = false;
+    let lastStroke = 0;
     const mouse = { x: -1, y: -1, at: 0 };
     const parts: Particle[] = [];
-    const imgs = new Map<string, HTMLImageElement>();
-    let t0 = 0, last = 0, acc = 0, raf = 0, visible = true, onAt = 0.5;
-    let seen = false;
+    let t0 = 0, last = 0, acc = 0, raf = 0, visible = true;
 
     const setMood = (m: Mood, dur: number, t: number) => {
       mood = m;
       moodUntil = t + dur;
     };
-    const img = (id: string) => {
-      let im = imgs.get(id);
-      if (!im) {
-        im = new Image();
-        im.crossOrigin = 'anonymous';
-        im.decoding = 'async';
-        im.src = thumb(id);
-        imgs.set(id, im);
-      }
-      return im.complete && im.naturalWidth ? im : null;
-    };
-
     const build = () => {
-      dpr = Math.min(3, window.devicePixelRatio || 1);
-      const avail = host.clientWidth || 520;
-      // высоту ограничивает CSS (max-height у .den): на первом экране под сценой ещё лента комнат
-      const mh = parseFloat(getComputedStyle(host).maxHeight);
-      const css = Math.min(avail / COLS, (Number.isFinite(mh) ? mh : window.innerHeight * 0.5) / (ROWS * 2), 6);
-      cw = Math.max(2, Math.floor(css * dpr));
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      cw = clamp(Math.round(host.clientWidth * dpr / COLS), 5, 12);
       ch = cw * 2;
       pu = Math.max(1, Math.round(dpr));
       canvas.width = COLS * cw;
       canvas.height = ROWS * ch;
-      canvas.style.width = `${(COLS * cw) / dpr}px`;
-      canvas.style.height = `${(ROWS * ch) / dpr}px`;
       atlas = document.createElement('canvas');
       atlas.width = cw * CHARS.length;
       atlas.height = ch;
@@ -580,40 +558,6 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       for (let i = 0; i < CHARS.length; i++) a.fillText(CHARS[i], i * cw + cw / 2, ch / 2 + Math.round(dpr));
       // экран: пиксель — 2 css-пикселя
       ps = Math.max(2, Math.round(2 * dpr));
-      sw = Math.floor(((SX1 - SX0) * cw) / ps);
-      sh = Math.floor(((SY1 - SY0) * ch) / ps);
-      scr.width = sw;
-      scr.height = sh;
-      const W = (SX1 - SX0) * cw, H = (SY1 - SY0) * ch;
-      glass = document.createElement('canvas');
-      glass.width = W;
-      glass.height = H;
-      const g = glass.getContext('2d')!;
-      for (let y = 0; y < H; y += ps) {
-        g.fillStyle = 'rgba(0,0,0,0.26)';
-        g.fillRect(0, y + ps - Math.max(1, Math.floor(ps / 2)), W, Math.max(1, Math.floor(ps / 2)));
-      }
-      const v = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.hypot(W, H) * 0.56);
-      v.addColorStop(0, 'rgba(0,0,0,0)');
-      v.addColorStop(1, 'rgba(0,0,0,0.62)');
-      g.fillStyle = v;
-      g.fillRect(0, 0, W, H);
-      const gl = g.createLinearGradient(0, 0, W * 0.6, H * 0.7);
-      gl.addColorStop(0, 'rgba(255,255,255,0.13)');
-      gl.addColorStop(0.45, 'rgba(255,255,255,0.03)');
-      gl.addColorStop(0.46, 'rgba(255,255,255,0)');
-      g.fillStyle = gl;
-      g.fillRect(0, 0, W, H);
-      // углы кинескопа: срезаем ступеньками
-      g.fillStyle = '#060608';
-      const rc = Math.round(cw * 1.4);
-      for (let k = 0; k < rc; k += pu) {
-        const wdt = Math.round(rc - Math.sqrt(rc * rc - (rc - k) ** 2));
-        g.fillRect(0, k, wdt, pu);
-        g.fillRect(W - wdt, k, wdt, pu);
-        g.fillRect(0, H - k - pu, wdt, pu);
-        g.fillRect(W - wdt, H - k - pu, wdt, pu);
-      }
       upx = cw / SC;
       const [fx0, fy0] = toW(FPG, FIREBOX.x0, FIREBOX.y0), [fx1, fy1] = toW(FPG, FIREBOX.x1, FIREBOX.y1);
       fw = Math.max(8, Math.floor(((fx1 - fx0) * upx) / ps));
@@ -642,155 +586,27 @@ export function Den({ channels }: { channels: Channel[] | null }) {
         fx.fillStyle = lg;
         fx.fillRect(rx, ry, rw, rh);
       }
-      setU(upx / dpr);
     };
 
-    /* ── экран ── */
-    let lumAvg = 0.4;
-    const finishScreen = (dither: boolean, dim = 1) => {
-      let d: ImageData;
-      try {
-        d = sx.getImageData(0, 0, sw, sh);
-      } catch {
-        // картинка без CORS испортила холст: цвет экрана не узнать, светим лавандовым
-        tvT[0] = 0.5;
-        tvT[1] = 0.45;
-        tvT[2] = 0.7;
-        lumAvg = 0.45;
-        return;
+    const updateLight = () => {
+      if (video.readyState < 2) return;
+      sx.drawImage(video, 0, 0, 8, 5);
+      const pixels = sx.getImageData(0, 0, 8, 5).data;
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (let i = k; i < pixels.length; i += 4) sum += pixels[i];
+        tvT[k] = sum / (40 * 255);
       }
-      const p = d.data;
-      let r = 0, g = 0, b = 0;
-      for (let y = 0, i = 0; y < sh; y++)
-        for (let x = 0; x < sw; x++, i += 4) {
-          if (dither) {
-            const o = BAYER[(x & 3) + (y & 3) * 4] * 48;
-            for (let k = 0; k < 3; k++) p[i + k] = clamp(Math.round((p[i + k] * 1.08 * dim + o) / 51) * 51, 0, 255);
-          }
-          r += p[i];
-          g += p[i + 1];
-          b += p[i + 2];
-        }
-      if (dither) sx.putImageData(d, 0, 0);
-      const n = sw * sh * 255;
-      tvT[0] = r / n;
-      tvT[1] = g / n;
-      tvT[2] = b / n;
-      lumAvg = 0.3 * tvT[0] + 0.59 * tvT[1] + 0.11 * tvT[2];
-    };
-    const noise = (t: number) => {
-      const d = sx.createImageData(sw, sh);
-      const p = d.data;
-      const band = ((t * 0.7) % 1.4) * sh;
-      for (let y = 0, i = 0; y < sh; y++) {
-        const k = Math.abs(y - band) < 3 ? 1.35 : 1;
-        for (let x = 0; x < sw; x++, i += 4) {
-          const v = Math.min(255, Math.random() * 230 * k);
-          p[i] = p[i + 1] = p[i + 2] = v;
-          p[i + 3] = 255;
-        }
-      }
-      sx.putImageData(d, 0, 0);
-      tvT[0] = tvT[1] = tvT[2] = 0.48;
-      lumAvg = 0.48;
-    };
-    const bars = () => {
-      const bw = sw / BARS.length;
-      BARS.forEach((c, i) => {
-        sx.fillStyle = `rgb(${c})`;
-        sx.fillRect(Math.round(i * bw), 0, Math.ceil(bw), Math.round(sh * 0.72));
-      });
-      const rest = ['#1a2a8a', '#111', '#6b1f8a', '#111', '#1a8a8a', '#111', '#c0c0c0'];
-      rest.forEach((c, i) => {
-        sx.fillStyle = c;
-        sx.fillRect(Math.round(i * bw), Math.round(sh * 0.72), Math.ceil(bw), sh);
-      });
-      finishScreen(false);
-    };
-    const screen = (t: number) => {
-      const list = chans.current;
-      const on = t - onAt;
-      if (on < 0) {
-        sx.fillStyle = '#000';
-        sx.fillRect(0, 0, sw, sh);
-        tvT[0] = tvT[1] = tvT[2] = 0;
-        return 'off';
-      }
-      if (list === null || t < staticUntil) {
-        noise(t);
-        return 'static';
-      }
-      if (!list.length || !shown) {
-        bars();
-        return 'bars';
-      }
-      if (!shown.videoId) {
-        sx.fillStyle = '#1c36c8';
-        sx.fillRect(0, 0, sw, sh);
-        finishScreen(false);
-        return 'blue';
-      }
-      const im = img(shown.videoId);
-      if (!im) {
-        noise(t);
-        return 'static';
-      }
-      // превью 16:9 — по высоте экрана, края срезаем; пока ролик играет, камера медленно плавает по кадру
-      const go = shown.playing && !still;
-      const z = go ? 1.1 + 0.06 * Math.sin(t * 0.21 + kb) : 1.04;
-      const H = im.naturalHeight / z;
-      const W = Math.min(im.naturalWidth / z, (H * sw) / sh);
-      const cx = im.naturalWidth / 2 + (go ? 0.8 * Math.sin(t * 0.13 + kb * 1.7) : 0) * (im.naturalWidth - W) * 0.5;
-      const cy = im.naturalHeight / 2 + (go ? 0.7 * Math.cos(t * 0.17 + kb * 0.9) : 0) * (im.naturalHeight - H) * 0.5;
-      sx.imageSmoothingEnabled = true;
-      sx.imageSmoothingQuality = 'high';
-      sx.drawImage(im, cx - W / 2, cy - H / 2, W, H, 0, 0, sw, sh);
-      finishScreen(true, shown.playing ? 1 : 0.8);
-      return shown.playing ? 'play' : 'pause';
-    };
-
-    /* ── переключение каналов ── */
-    const pick = (t: number, step: number) => {
-      const list = chans.current ?? [];
-      if (!list.length) {
-        if (shown) (shown = null), setCur(null);
-        return;
-      }
-      let i = list.findIndex((c) => c.id === curId);
-      i = i < 0 ? 0 : (i + step + list.length) % list.length;
-      const changed = list[i].id !== curId;
-      idx = i;
-      curId = list[i].id;
-      if (changed || step) {
-        if (!still) staticUntil = t + STATIC;
-        osdUntil = t + STATIC + 3;
-        switchAt = t + STATIC + SWITCH;
-        kb = rand(0, 100);
-        twitchAt = 0;
-        // смена канала иногда будит кота
-        if (mood === 'sleep' && seen && Math.random() < 0.4) setMood('watch', rand(12, 20), t);
-      }
-      seen = true;
-      const c = list[i];
-      if (!shown || shown.id !== c.id || shown.video !== c.video || shown.playing !== c.playing || shown.people !== c.people || shown.videoId !== c.videoId) {
-        shown = c;
-        setCur(c);
-      }
+      updateTrack();
     };
 
     /* ── кот ── */
     const updateCat = (t: number, dt: number) => {
-      const any = !!chans.current?.length;
-      // по телевизору пошли передачи — кот просыпается посмотреть; всё выключили — засыпает
-      if (any && !hadAny && mood === 'sleep') setMood('watch', rand(14, 22), t);
-      if (!any && mood !== 'happy' && mood !== 'sleep') setMood('sleep', 1e9, t);
-      hadAny = any;
       if (t >= moodUntil) {
         if (mood === 'watch') setMood('drowsy', 3.8, t);
         else if (mood === 'drowsy') setMood('yawn', 1.8, t);
         else if (mood === 'yawn') setMood('sleep', rand(12, 20), t);
-        else if (mood === 'happy') setMood(any ? 'watch' : 'sleep', any ? rand(10, 16) : 1e9, t);
-        else setMood(any ? 'watch' : 'sleep', any ? rand(14, 22) : 1e9, t);
+        else setMood('watch', rand(14, 22), t);
       }
       const targetLift = mood === 'sleep' ? 1 : mood === 'drowsy' ? 0.4 : mood === 'yawn' ? 0.15 : 0;
       lift += (targetLift - lift) * Math.min(1, dt * (mood === 'sleep' ? 0.9 : 2.5));
@@ -1234,63 +1050,13 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       }
     };
 
-    /* ── надписи на экране ── */
-    const osd = (t: number, mode: string) => {
-      const x0 = SX0 * cw, y0 = SY0 * ch, W = (SX1 - SX0) * cw, H = (SY1 - SY0) * ch;
-      const fs = Math.round(ch * 0.9);
-      ctx.font = `${fs}px DotGothic16, ui-monospace, monospace`;
-      ctx.textBaseline = 'top';
-      const txt = (s: string, x: number, y: number, c: string) => {
-        ctx.fillStyle = 'rgba(0,0,0,0.75)';
-        ctx.fillText(s, x + pu, y + pu);
-        ctx.fillStyle = c;
-        ctx.fillText(s, x, y);
-      };
-      const pad = Math.round(cw * 1.4);
-      if (mode === 'bars' || mode === 'blue') {
-        const s = mode === 'bars' ? 'НЕТ СИГНАЛА' : 'ЖДУТ ВИДЕО';
-        const tw = ctx.measureText(s).width;
-        ctx.fillStyle = 'rgba(0,0,0,0.82)';
-        ctx.fillRect(Math.round(x0 + W / 2 - tw / 2 - pad), Math.round(y0 + H / 2 - fs * 0.9), Math.round(tw + pad * 2), Math.round(fs * 1.8));
-        if (mode === 'blue' || Math.floor(t * 1.6) % 2 === 0 || still) txt(s, Math.round(x0 + W / 2 - tw / 2), Math.round(y0 + H / 2 - fs / 2), '#f2f2f2');
-      }
-      if (!shown || mode === 'off') return;
-      if (t < osdUntil || hoverTv) txt(`CH ${String(idx + 1).padStart(2, '0')}`, x0 + pad, y0 + pad, '#7dff8a');
-      if (mode === 'pause') {
-        ctx.fillStyle = '#7dff8a';
-        const bw = Math.max(2 * pu, Math.round(cw * 0.6)), bh = Math.round(fs * 0.9);
-        ctx.fillRect(x0 + W - pad - bw * 3, y0 + pad, bw, bh);
-        ctx.fillRect(x0 + W - pad - bw, y0 + pad, bw, bh);
-      }
-      if (mode === 'static') return;
-      // бегущая строка внизу: что смотрят и сколько людей
-      const s = label(shown) + '   ·   ';
-      const tw = ctx.measureText(s).width;
-      const bh = Math.round(fs * 1.5);
-      ctx.fillStyle = hoverTv ? 'rgba(10,8,20,0.86)' : 'rgba(10,8,20,0.66)';
-      ctx.fillRect(x0, y0 + H - bh, W, bh);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(x0, y0 + H - bh, W, bh);
-      ctx.clip();
-      const off = still ? 0 : ((t * upx * 4.5) % tw) | 0;
-      for (let x = x0 + pad - off; x < x0 + W; x += tw) txt(s, Math.round(x), Math.round(y0 + H - bh + (bh - fs) / 2 + pu), hoverTv ? '#ffffff' : '#e8e4f5');
-      ctx.restore();
-    };
 
-    /* ── кадр ── */
     const frame = (t: number, dt: number) => {
-      const list = chans.current;
-      if (list && (!shown || !list.some((c) => c.id === curId) || (!still && t >= switchAt && list.length > 1))) pick(t, shown && list.some((c) => c.id === curId) ? 1 : 0);
-      else if (list) pick(t, 0);
-      const mode = screen(t);
-      const on = clamp((t - onAt) / 0.4, 0, 1);
-      // цвет света — насыщеннее среднего цвета картинки, иначе любой ролик красит комнату в серое; догоняет его плавно
+      updateLight();
       const m = (tvT[0] + tvT[1] + tvT[2]) / 3;
-      const k = 1 - Math.exp(-dt * (mode === 'static' ? 20 : 6));
+      const k = 1 - Math.exp(-dt * 6);
       for (let j = 0; j < 3; j++) tvC[j] += (clamp(m + (tvT[j] - m) * 1.6, 0.05, 1) - tvC[j]) * k;
-      const target = mode === 'off' ? 0 : (mode === 'static' ? 1.05 + Math.random() * 0.25 : 0.7 + lumAvg * 0.9) * (hoverTv ? 1.12 : 1);
-      tvI += (target * on - tvI) * Math.min(1, dt * 8);
+      tvI += (.75 + m - tvI) * Math.min(1, dt * 8);
       fireStep(t);
       fireStep(t + 0.02);
       // огонь дышит: яркость скачет и плавно догоняет
@@ -1347,27 +1113,6 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       ctx.globalCompositeOperation = 'source-over';
       fire(t);
       vcr(t);
-
-      // экран
-      const x0 = SX0 * cw, y0 = SY0 * ch, W = (SX1 - SX0) * cw, H = (SY1 - SY0) * ch;
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x0, y0, W, H);
-      const ox = Math.floor((W - sw * ps) / 2), oy = Math.floor((H - sh * ps) / 2);
-      if (on < 1 && mode !== 'off') {
-        // включение кинескопа: полоса раскрывается из середины
-        const hh = Math.max(ps, Math.round(H * on * on));
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(x0, y0 + (H - hh) / 2, W, hh);
-        ctx.clip();
-        ctx.drawImage(scr, x0 + ox, y0 + oy, sw * ps, sh * ps);
-        ctx.fillStyle = `rgba(255,255,255,${(1 - on) * 0.8})`;
-        ctx.fillRect(x0, y0, W, H);
-        ctx.restore();
-      } else if (mode !== 'off') ctx.drawImage(scr, x0 + ox, y0 + oy, sw * ps, sh * ps);
-      if (mode !== 'off') osd(t, mode);
-      ctx.drawImage(glass, x0, y0);
-
       face(t, p, I);
       particles(t, p);
     };
@@ -1392,26 +1137,15 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       raf = 0;
     };
 
-    // неподвижная картинка: кот смотрит телевизор, первый канал; перерисовка — когда что-то поменялось
-    let stillTimer = 0;
     const drawStill = () => {
-      const any = !!chans.current?.length;
-      onAt = -1;
-      mood = any ? 'watch' : 'sleep';
+      mood = 'watch';
       moodUntil = 1e9;
-      lift = any ? 0 : 1;
-      eyes = any ? 1 : 0;
-      tvI = 1;
-      for (let j = 0; j < 8; j++) frame(5, 0.2);
+      lift = 0;
+      eyes = tvI = 1;
+      frame(5, .2);
     };
 
     api.current = {
-      next() {
-        const t = still ? 5 : (performance.now() - t0) / 1000;
-        if (chans.current?.length) pick(t, 1);
-        else staticUntil = t + STATIC;
-        if (still) drawStill();
-      },
       pet() {
         const t = still ? 5 : (performance.now() - t0) / 1000;
         if (still) return;
@@ -1424,10 +1158,6 @@ export function Den({ channels }: { channels: Channel[] | null }) {
         if (still || t - lastStroke < 0.6) return;
         lastStroke = t;
         if (mood === 'sleep') peekUntil = t + 1.4;
-      },
-      hoverTv(on) {
-        hoverTv = on;
-        if (still) drawStill();
       },
     };
     const onMove = (e: PointerEvent) => {
@@ -1450,19 +1180,14 @@ export function Den({ channels }: { channels: Channel[] | null }) {
       if (still) drawStill();
     };
 
-    Promise.all([document.fonts.load('16px DotGothic16', '@#%*'), document.fonts.load('16px DotGothic16', 'НЕТ')])
+    document.fonts.load('16px DotGothic16', '@#%*')
       .catch(() => {})
       .finally(() => {
         if (!alive) return;
         build();
-        if (still) {
-          drawStill();
-          stillTimer = window.setInterval(drawStill, 2000);
-        } else {
-          mood = chans.current?.length ? 'watch' : 'sleep';
-          moodUntil = mood === 'watch' ? rand(14, 20) : 1e9;
-          lift = mood === 'watch' ? 0 : 1;
-          eyes = mood === 'watch' ? 1 : 0;
+        drawStill();
+        if (!still) {
+          moodUntil = rand(25, 35);
           io.observe(canvas);
           start();
           window.addEventListener('pointermove', onMove, { passive: true });
@@ -1474,7 +1199,6 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     return () => {
       alive = false;
       stop();
-      clearInterval(stillTimer);
       io.disconnect();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('resize', onResize);
@@ -1482,37 +1206,32 @@ export function Den({ channels }: { channels: Channel[] | null }) {
     };
   }, []);
 
-  const rect = (x0: number, y0: number, x1: number, y1: number) => ({ left: x0 * u, top: y0 * u, width: (x1 - x0) * u, height: (y1 - y0) * u });
+  function updateTrack() {
+    const v = movie.current;
+    if (progress.current && v?.duration) progress.current.style.transform = 'scaleX(' + v.currentTime / v.duration + ')';
+  }
+
+  const toggle = () => setNear(v => !v);
+  const zoomLabel = near ? 'К дивану' : 'Приблизить экран';
+  // Камера наезжает на центр кинескопа в координатах исходной сцены.
+  const zoom = 'scale(var(--tv-scale)) translate(' + (50 - LX / WU * 100) + '%, ' + (50 - LY / (ROWS * 2 * SC) * 100) + '%)';
   return (
-    <div className="den" ref={box_}>
-      <div className="den-in">
-      <canvas ref={cv} className="den-cv" aria-hidden="true" />
-      {u > 0 && (
-        <>
-          {cur ? (
-            <a
-              className="den-hit den-tv"
-              href={`/r/${cur.id}`}
-              onClick={link}
-              style={rect(SU.x0, SU.y0, SU.x1, SU.y1)}
-              aria-label={`Телевизор: ${label(cur)}. Войти в комнату`}
-              onPointerEnter={() => api.current?.hoverTv(true)}
-              onPointerLeave={() => api.current?.hoverTv(false)}
-              onFocus={() => api.current?.hoverTv(true)}
-              onBlur={() => api.current?.hoverTv(false)}
-            />
-          ) : null}
-          <button type="button" className="den-hit den-knob" style={rect(KNOB.x - KNOB.r - 0.6, KNOB.y - KNOB.r - 0.6, KNOB.x + KNOB.r + 0.6, KNOB.y + KNOB.r + 0.6)} onClick={() => api.current?.next()} aria-label="Переключить канал" />
-          <button
-            type="button"
-            className="den-hit den-cat"
-            style={rect(...toW(SOG, 50, 17), ...toW(SOG, 97, 50))}
-            onClick={() => api.current?.pet()}
-            onPointerMove={() => api.current?.stroke()}
-            aria-label="Погладить кота"
-          />
-        </>
-      )}
+    <div className={near ? "den is-near" : "den"}>
+      <div className="den-in" ref={box_} style={{ transform: near ? zoom : undefined }}>
+        <canvas ref={cv} className="den-cv" aria-hidden="true" />
+        <button type="button" className="den-tv" aria-label={near ? 'Отдалить телевизор' : 'Рассмотреть телевизор'} onClick={toggle} style={rect(SU.x0, SU.y0, SU.x1, SU.y1)}>
+          <span className="den-brand"><b>{cat(200, false, true).slice(0, 4).map(row => row.join('')).join('\n')}</b>divan<span>.watch</span></span>
+          <video ref={movie} autoPlay muted playsInline loop onTimeUpdate={updateTrack} src={film} poster={poster} aria-hidden="true" />
+          <span className="den-track"><i ref={progress} /></span>
+          <span className="den-controls"><Icon name="pause" /><Icon name="mute" /><Icon name="gear" /><Icon name="full" /></span>
+        </button>
+        <button type="button" className="den-cat" aria-label="Погладить кота" tabIndex={near ? -1 : 0}
+          disabled={near} style={rect(...toW(SOG, 50, 17), ...toW(SOG, 97, 50))}
+          onClick={() => api.current?.pet()} onPointerMove={() => api.current?.stroke()} />
+      </div>
+      <div className="den-actions">
+        <button className="btn btn-ghost btn-sm" onClick={close} autoFocus><Icon name="arrow" /> К Сатурну</button>
+        <button className="btn btn-ghost btn-sm" onClick={toggle}><Icon name={near ? 'shrink' : 'full'} /> {zoomLabel}</button>
       </div>
     </div>
   );

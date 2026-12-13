@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePath, link } from './router.ts';
 import { Starfield } from './components/Starfield.tsx';
 import { AsciiLogo } from './components/AsciiLogo.tsx';
 import { Garland } from './components/Garland.tsx';
 import { HeaderClock } from './components/HeaderClock.tsx';
 import { Home } from './pages/Home.tsx';
+import { RoomScene } from './components/RoomScene.tsx';
 import { Room } from './pages/Room.tsx';
 import { WINTER } from './lib/util.ts';
 
@@ -13,6 +14,8 @@ export default function App() {
   const m = path.match(/^\/r\/([a-z0-9-]{3,32})\/?$/i);
   const roomId = m ? m[1].toLowerCase() : null;
   const isHome = path === '/';
+  const [inRoom, setInRoom] = useState(false);
+  const leaving = isHome && inRoom;
   const lost = !roomId && !isHome;
 
   useEffect(() => {
@@ -24,6 +27,8 @@ export default function App() {
   const first = useRef<string | null>(null);
   if (first.current === null) first.current = section;
   else if (first.current && first.current !== section) first.current = '';
+
+  const pageClass = roomId || leaving ? 'page room-transition' : section === first.current && isHome ? 'page intro-in' : 'page';
 
   return (
     <>
@@ -37,9 +42,10 @@ export default function App() {
         </div>
         {WINTER && <Garland />}
       </header>
-      <main key={section} className={section === first.current && isHome ? 'page intro-in' : 'page'}>
+      <main key={section} className={pageClass}>
+        {leaving && <RoomScene mode="leave" />}
         {roomId ? (
-          <Room id={roomId} />
+          <Room id={roomId} onPresence={setInRoom} />
         ) : lost ? (
           <div className="wrap lost">
             <h1>Такой страницы нет</h1>

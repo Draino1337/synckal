@@ -1,6 +1,5 @@
 /* ───────── главная: заголовок с действиями занимает весь первый экран и стоит на месте,
    сколько бы комнат ни появилось; лента комнат — ниже, до неё докручивают ───────── */
-/* главная шире остальных страниц: справа от заголовка стоит сцена с телевизором */
 .wrap.home {
   max-width: 1380px;
 }
@@ -9,15 +8,14 @@
   gap: 8px;
   padding-bottom: max(24px, 6vh);
 }
-/* слева заголовок и кнопки, справа — сцена с телевизором, диваном и котом (Den.tsx);
-   снизу подсказка, что ниже есть комнаты — она стоит в отступе, поэтому ничего не сдвигает */
+
 .hero {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 51%;
   align-items: center;
   align-content: center;
-  gap: 24px 40px;
+  gap: 24px 12px;
   min-height: calc(100vh - var(--hdr));
   min-height: calc(100svh - var(--hdr));
   padding: 24px 0 72px;
@@ -271,54 +269,233 @@
   }
 }
 
-/* ───────── сцена: холст и прозрачные кнопки поверх экрана, ручки и кота ───────── */
-/* высота — сколько остаётся от экрана над лентой комнат; по ней Den.tsx выбирает размер символов */
-.den {
-  width: 520px;
-  min-width: 0;
-  max-height: clamp(180px, calc(100svh - 480px), 420px);
-}
-/* на широком экране сцена крупнее: заголовок слева всё равно влезает в одну строку */
-@media (min-width: 1360px) {
-  .den {
-    width: 680px;
-  }
-}
-@media (max-height: 760px) {
-  .den {
-    max-height: clamp(180px, calc(100svh - 432px), 420px);
-  }
-}
-.den-in {
+.saturn {
   position: relative;
-  width: fit-content;
-  margin: 0 auto;
+  width: min(51.5vw, 738px, max(420px, 93svh));
+  justify-self: center;
+  aspect-ratio: 1536 / 1248;
+  user-select: none;
+  isolation: isolate;
 }
-.den-cv {
-  display: block;
-  image-rendering: pixelated;
-}
-.den-hit {
+.saturn::before {
+  content: '';
   position: absolute;
+  z-index: -1;
+  inset: -18%;
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side at 48% 47%, #f7c79452 24%, #c68cea24 50%, transparent 98%);
+}
+.saturn-planet {
+  position: absolute;
+  inset: 0;
   padding: 0;
-  border: 0;
+  border: none;
   background: none;
-  cursor: pointer;
+  border-radius: 28%;
+  touch-action: pan-y pinch-zoom;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
 }
-.den-hit:focus-visible {
-  outline: 2px solid var(--a);
-  outline-offset: 2px;
+.saturn-planet:active {
+  cursor: grabbing;
 }
-@media (max-width: 1080px) {
+.saturn-planet canvas {
+  position: absolute;
+  /* Свободный край для спутников за пределами колец. */
+  inset: -6.25%;
+  width: 112.5%;
+  height: 112.5%;
+  pointer-events: none;
+}
+#saturn-tip {
+  position: absolute;
+  top: 3%;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  font: 500 clamp(10px, 3vw, 12px)/1.3 var(--font);
+  color: var(--sky);
+  opacity: 0;
+  transition: opacity .25s;
+  pointer-events: none;
+}
+.saturn-planet:not([data-explored]):is(:hover, :focus-visible) + #saturn-tip {
+  opacity: .85;
+}
+@media (max-width: 960px) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
   }
   .hero-h {
     font-size: clamp(40px, min(7.4vw, 10.5vh), 84px);
   }
-  .den {
+  .saturn {
     order: -1;
-    width: 100%;
-    max-height: none;
+    width: min(100%, max(210px, calc(108svh - 420px)), 560px);
   }
+}
+.saturn-zoom {
+  position: absolute;
+  bottom: 1%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 14px;
+  font: 600 13px var(--font);
+  white-space: nowrap;
+  color: var(--a-ink);
+  background: #100d23b8;
+  border: 1px solid #dac9ff38;
+  border-radius: 8px;
+  transition: background .2s, color .2s;
+}
+.saturn-zoom:hover {
+  color: white;
+  background: #332854;
+}
+html:has(.saturn-world[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.saturn-world {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  background: radial-gradient(ellipse, #211934 0%, #0c0918 52%, #06060c 86%);
+  border: 0;
+  overflow: clip;
+}
+.saturn-world::backdrop {
+  background: transparent;
+}
+.saturn-world[open],
+.saturn-interior,
+.den {
+  display: grid;
+  place-items: center;
+}
+.saturn-approach {
+  position: absolute;
+  pointer-events: none;
+}
+.saturn-interior {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.den {
+  position: absolute;
+  inset: 0;
+}
+.den-in {
+  --tv-scale: 3.4;
+  position: relative;
+  width: min(98vw, 1740px, calc((100dvh - 104px) * 2.205));
+  aspect-ratio: 150 / 68;
+  transition: transform .85s cubic-bezier(.62,.04,.17,1);
+}
+.den-cv {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.den-cat, .den-tv {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.den-tv {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: 18% 64% 4% 14%;
+  align-items: center;
+  cursor: zoom-in;
+  overflow: hidden;
+  color: #eeebff;
+  background: #100d19;
+  box-shadow: 0 0 10px #c68cff4a;
+  border-radius: 6%;
+}
+.den-tv::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(130deg,#ffffff18,transparent 40%), repeating-linear-gradient(#09001a1a 0 .5cqw, transparent .5cqw 1.5cqw);
+}
+.den-tv video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+.den-brand {
+  display: flex;
+  align-items: center;
+  font: bold 10cqw/1 var(--dot);
+  text-align: left;
+  padding-left: 5%;
+}
+.den-brand b {
+  margin-right: 3%;
+  font: 700 3cqw/1 var(--mono);
+  white-space: pre;
+  color: var(--a-ink);
+}
+.den-brand span {
+  color: var(--a);
+}
+.den-track {
+  margin: 0 5%;
+  height: 1.35cqw;
+  background: #504862;
+}
+.den-track i {
+  display: block;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: #cdb1ff;
+}
+.den-controls {
+  display: flex;
+  padding: 0 5%;
+  gap: 6%;
+}
+.den-controls svg {
+  width: 7cqw;
+  height: 7cqw;
+}
+.den-controls svg:nth-child(3) {
+  margin-left: auto;
+}
+.den-actions {
+  position: absolute;
+  bottom: max(12px, 4dvh, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 12px;
+}
+.den-actions button:first-child svg {
+  rotate: 180deg;
+}
+.den.is-near .den-tv { cursor: zoom-out; }
+@media (orientation: portrait) {
+  .den-in { --tv-scale: 5; }
+}
+@media (max-width: 560px) {
+  .den-actions { gap: 6px }
+  .den-actions .btn { font-size: 12px; padding-inline: 9px }
+  .saturn-zoom { font-size: 12px; padding: 7px 10px; bottom: -3%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .den-in { transition: none; }
 }

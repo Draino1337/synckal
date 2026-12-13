@@ -343,11 +343,20 @@ test('создание, вход по приглашению и роспуск �
   await guest.goto(page.url());
   await expect(guest.locator('.room-arrival[data-mode="join"] canvas')).toBeInViewport({ ratio: 0.95 });
   await expect(guest.locator('.room')).toBeVisible();
+  await guest.locator('.logo').click();
+  await expect(guest.locator('.room-arrival[data-mode="leave"] canvas')).toBeInViewport();
+  await expect(guest.locator('.home')).toBeVisible();
+  await guest.goBack();
+  await expect(guest.locator('.room-arrival[data-mode="join"]')).toBeVisible();
+  await expect(guest.locator('.room')).toBeVisible();
   await page.getByText('Распустить комнату').click();
   await page.getByText('Точно? Все выйдут').click();
   for (const client of [page, guest]) {
     await expect(client.locator('.farewell canvas')).toBeVisible();
     await expect(client.getByRole('heading', { name: 'Комнату распустили' })).toBeVisible();
+    await client.getByText('На главную', { exact: true }).click();
+    await expect(client.locator('.home')).toBeVisible();
+    await expect(client.locator('.room-arrival')).toHaveCount(0);
   }
   await guest.close();
 });

@@ -3,9 +3,9 @@
 }
 .room-arrival canvas,
 .farewell canvas {
-  width: min(94vw, 480px, 75svh);
-  image-rendering: pixelated;
-  filter: drop-shadow(0 0 22px #a572ff66);
+  width: min(100vw, 660px, 112svh);
+  height: auto;
+  pointer-events: none;
 }
 .lost.farewell {
   min-height: calc(100svh - var(--hdr));
@@ -15,19 +15,44 @@
   text-align: center;
 }
 .farewell canvas {
-  margin-block: -45px;
-  pointer-events: none;
+  width: min(92vw, 560px, 78svh);
+  margin-block: -32px -16px;
 }
-.farewell p {
+.lost.farewell h1,
+.room-arrival strong {
+  color: #f7f2ff;
+  font: 640 clamp(22px, 4.6vw, 32px)/1.2 var(--font);
+  letter-spacing: -0.04em;
+  text-shadow: 0 2px 20px #231347;
+}
+.lost.farewell p {
   color: var(--sky);
   max-width: 38ch;
   line-height: 1.55;
   margin-bottom: 10px;
 }
+.room-arrival span {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  color: #ccbcff;
+  font: 600 14px/1 var(--mono);
+  letter-spacing: 0.08em;
+}
+.room-arrival span::before,
+.room-arrival span::after {
+  content: '';
+  width: 52px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #c6b2ff99);
+}
+.room-arrival span::after {
+  transform: scaleX(-1);
+}
 
 @media (prefers-reduced-motion: no-preference) {
-  /* transform у .page привязывает fixed к высоте всей комнаты на телефоне. */
-  .page:has(.room-arrival, .room) {
+  .page.room-transition {
     animation: none;
   }
   .room-arrival {
@@ -36,48 +61,41 @@
     display: grid;
     place-content: center;
     justify-items: center;
-    padding-bottom: 7svh;
-    font: 400 clamp(22px, 4vw, 32px)/1.2 var(--dot);
-    color: var(--a-ink);
-    animation: room-arrive 1s both;
+    padding-bottom: 8svh;
     pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, #0b091ebd, #100c2494 50%, transparent 90%);
+    z-index: 3;
+    animation: orbit-fade var(--scene-ms) both;
+  }
+  .room-arrival strong,
+  .room-arrival span {
+    animation: orbit-caption 400ms 60ms both;
+  }
+  .room-arrival span {
+    animation-delay: 130ms;
   }
   .room-arrival + * {
     visibility: hidden;
   }
-  .room-arrival + .room {
+  .room-transition > :is(.room, .home) {
+    animation: orbit-reveal 320ms cubic-bezier(0.18, 0.7, 0.3, 1) both;
+  }
+  .room-arrival + :is(.room, .home) {
     animation: none;
   }
-  .room {
-    animation: room-reveal 0.32s ease-out;
-  }
   .farewell > :is(h1, p, a) {
-    animation: room-reveal 0.4s 0.48s both;
+    animation: orbit-caption 480ms 560ms both;
   }
-  .farewell p {
-    animation-delay: 0.56s;
-  }
-  .farewell a {
-    animation-delay: 0.64s;
-  }
+  .farewell p { animation-delay: 650ms; }
+  .farewell a { animation-delay: 740ms; }
 }
-@keyframes room-arrive {
-  0% {
-    opacity: 0;
-  }
-  18%,
-  78% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-12px);
-  }
+@keyframes orbit-fade {
+  0%, 100% { opacity: 0; }
+  14%, 78% { opacity: 1; }
 }
-@keyframes room-reveal {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
+@keyframes orbit-caption {
+  from { opacity: 0; transform: translateY(8px); }
+}
+@keyframes orbit-reveal {
+  from { opacity: 0; transform: translateY(5px) scale(0.992); }
 }

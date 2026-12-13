@@ -55,7 +55,7 @@ function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n:
   );
 }
 
-export function Room({ id }: { id: string }) {
+export function Room({ id, onPresence }: { id: string; onPresence: (present: boolean) => void }) {
   const [name, setName] = useState<string | null>(() => store.get('name'));
   // Однократный признак создания. При возврате через историю это уже обычный вход.
   const [created] = useState(() => history.state?.created === location.pathname);
@@ -68,6 +68,9 @@ export function Room({ id }: { id: string }) {
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
   const online = status === 'open';
+  // На главной показываем отлёт только после обычного выхода, без повтора после роспуска.
+  const present = !!room && (online || status === 'reconnecting');
+  useEffect(() => onPresence(present), [present, onPresence]);
   const info = useVideoInfo(room?.player.videoId ?? null);
   const [toastOn, setToastOn] = useState(false);
   // чат и очередь — вкладки одной панели; пока открыта очередь, считаем непрочитанные сообщения
@@ -163,16 +166,19 @@ export function Room({ id }: { id: string }) {
 
   if (status === 'kicked')
     return (
-      <div className="wrap lost">
-        <h1>Тебя выгнали из комнаты</h1>
-        <p>Ведущий или модератор убрал тебя из этой комнаты.</p>
-        <a className="btn btn-primary" href="/" onClick={link}>
-          На главную
-        </a>
-      </div>
+      <>
+        <RoomScene key="leave" mode="leave" />
+        <div className="wrap lost">
+          <h1>Тебя выгнали из комнаты</h1>
+          <p>Ведущий или модератор убрал тебя из этой комнаты.</p>
+          <a className="btn btn-primary" href="/" onClick={link}>
+            На главную
+          </a>
+        </div>
+      </>
     );
 
-  const arrival = <RoomScene mode={created ? 'create' : 'join'} />;
+  const arrival = <RoomScene id={id} mode={created ? 'create' : 'join'} />;
   if (!room)
     return (
       <>
