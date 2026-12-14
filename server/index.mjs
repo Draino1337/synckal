@@ -219,6 +219,30 @@ export async function createServer({
   const now = clock;
   /** @type {Map<string, Room>} */
   const rooms = new Map();
+
+  // На главной нет WebSocket. Держим отметку на три обновления списка,
+  // общий cid для вкладок и комнат учитываем один раз. Наружу идут только суммы.
+  const visitors = new Map();
+  const visitorLimit = limiter(60, 250);
+  function presence(req) {
+    const time = now();
+    for (const [id, seen] of visitors) {
+      if (time - seen < 15000) break;
+      visitors.delete(id);
+    }
+    const cid = clip(req.headers['x-client-id'], 40);
+    if (cid && (visitors.has(cid) || (visitors.size < 10000 && visitorLimit(clientIp(req))))) {
+      visitors.delete(cid);
+      visitors.set(cid, time);
+    }
+    const ids = new Set(visitors.keys());
+    let active = 0;
+    for (const room of rooms.values()) {
+      if (room.members.size) active++;
+      for (const member of room.members.values()) ids.add(member.cid);
+    }
+    return { online: ids.size, active };
+  }
   /** @type {Map<string, number>} распущенные комнаты → когда; код какое-то время не занимаем заново */
   const disbanded = new Map();
   const DISBAND_TTL = 6 * 60 * 60_000;
@@ -828,6 +852,7 @@ export async function createServer({
         })
         .catch(() => json(res, 502, { error: 'YouTube недоступен' }));
     }
+    if (url.pathname === '/api/presence') return json(res, 200, presence(req));
     if (url.pathname === '/api/rooms') {
       // список комнат для главной: кто внутри, что играет
       const list = [...rooms.values()]
@@ -848,7 +873,7 @@ export async function createServer({
         })
         .sort((a, b) => b.users.length - a.users.length || Number(!!b.videoId) - Number(!!a.videoId))
         .slice(0, 48);
-      return json(res, 200, { rooms: list, online: list.reduce((n, r) => n + r.users.length, 0) });
+      return json(res, 200, { rooms: list, ...presence(req) });
     }
     const vi = url.pathname.match(/^\/api\/video\/([\w-]{11})$/);
     if (vi) {
@@ -1025,6 +1050,7 @@ export async function createServer({
       ws.isAlive = false;
       ws.ping();
     }
+    visitorLimit.sweep();
     createLimit.sweep();
     cachedLimit.sweep();
     addLimit.sweep();

@@ -57,7 +57,9 @@ export function LogoWord() {
 
     const size = () => {
       dpr = window.devicePixelRatio || 1;
-      pitch = Math.round((small.matches ? 3 : 4) * dpr);
+      // Оставляем место для неба на телефоне без дробного сжатия пикселей букв.
+      const maxPitch = Math.floor((document.documentElement.clientWidth - 177) * dpr / COLS);
+      pitch = small.matches ? Math.max(2, Math.min(Math.round(3 * dpr), maxPitch)) : Math.round(4 * dpr);
       pad = Math.round(PAD * dpr);
       cv.width = COLS * pitch + pad * 2;
       cv.height = ROWS * pitch + pad * 2;

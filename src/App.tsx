@@ -3,6 +3,8 @@ import { usePath, link } from './router.ts';
 import { Starfield } from './components/Starfield.tsx';
 import { AsciiLogo } from './components/AsciiLogo.tsx';
 import { Garland } from './components/Garland.tsx';
+import { HeaderSky } from './components/HeaderSky.tsx';
+import { HeaderStatus, type Presence } from './components/HeaderStatus.tsx';
 import { HeaderClock } from './components/HeaderClock.tsx';
 import { Home } from './pages/Home.tsx';
 import { RoomScene } from './components/RoomScene.tsx';
@@ -15,6 +17,8 @@ export default function App() {
   const roomId = m ? m[1].toLowerCase() : null;
   const isHome = path === '/';
   const [inRoom, setInRoom] = useState(false);
+  const face = useRef<HTMLPreElement>(null);
+  const [lobby, setLobby] = useState<Presence | null>(null);
   const leaving = isHome && inRoom;
   const lost = !roomId && !isHome;
 
@@ -36,8 +40,10 @@ export default function App() {
       <header className="hdr">
         <div className="hdr-in">
           <a href="/" onClick={(e) => (location.pathname === "/" ? (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" })) : link(e))} className="logo" aria-label="divan.watch — на главную">
-            <AsciiLogo path={roomId ? '/r/' + roomId : ''} />
+            <AsciiLogo face={face} path={roomId ? '/r/' + roomId : ''} />
           </a>
+          <HeaderSky face={face} />
+          <HeaderStatus home={isHome} lobby={lobby} inRoom={inRoom} />
           <HeaderClock />
         </div>
         {WINTER && <Garland />}
@@ -55,7 +61,7 @@ export default function App() {
             </a>
           </div>
         ) : (
-          <Home />
+          <Home onPresence={setLobby} />
         )}
       </main>
     </>

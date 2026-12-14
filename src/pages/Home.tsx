@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { go, link } from '../router.ts';
-import { createRoom, roomFromInput, thumb } from '../lib/util.ts';
+import { clientId, createRoom, roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
 import { Saturn } from '../components/Saturn.tsx';
 import { ScatterWord } from '../components/ScatterWord.tsx';
 import type { Role } from '../lib/room.ts';
+import type { Presence } from '../components/HeaderStatus.tsx';
 
 interface ListedRoom {
   id: string;
@@ -65,7 +66,7 @@ function RoomCard({ r }: { r: ListedRoom }) {
   );
 }
 
-export function Home() {
+export function Home({ onPresence }: { onPresence: (data: Presence | null) => void }) {
   const [code, setCode] = useState('');
   const [failed, setFailed] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -84,15 +85,19 @@ export function Home() {
       if (document.hidden || loading) return;
       loading = true;
       try {
-        const r = await fetch('/api/rooms', { signal: AbortSignal.timeout(8000) });
+        const r = await fetch('/api/rooms', { headers: { 'X-Client-Id': clientId() }, signal: AbortSignal.timeout(8000) });
         const d = r.ok && await r.json();
         if (!Array.isArray(d?.rooms)) throw Error();
         if (dead) return;
         setRooms(d.rooms);
+        onPresence({ online: d.online, active: d.active });
         setUpdated(new Date().toLocaleTimeString('ru-RU'));
         setFailed(false);
       } catch {
-        if (!dead) setFailed(true);
+        if (!dead) {
+          setFailed(true);
+          onPresence(null);
+        }
       } finally {
         loading = false;
       }
@@ -105,7 +110,7 @@ export function Home() {
       clearInterval(id);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [refresh]);
+  }, [refresh, onPresence]);
 
   const create = async () => {
     setBusy(true);

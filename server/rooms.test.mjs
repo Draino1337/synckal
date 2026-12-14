@@ -152,3 +152,18 @@ test('полная очередь из 300 видео, пауза и перем�
   slow.ws.resume();
   await slow.state((r) => r.player.pos === 42);
 });
+
+test('онлайн объединяет вкладки, включает гостей главной и не раскрывает закрытые комнаты', async (t) => {
+  let now = 1000;
+  const app = await boot(t, { clock: () => now });
+  const stats = async (cid) => (await fetch(app.base + '/api/presence', { headers: { 'x-client-id': cid } })).json();
+  assert.deepEqual(await stats('host'), { online: 1, active: 0 });
+  const id = await app.create(false);
+  await (await app.join(id)).next('welcome');
+  await (await app.join(id)).next('welcome');
+  await (await app.join(id, 'guest')).next('welcome');
+  const lobby = await fetch(app.base + '/api/rooms', { headers: { 'x-client-id': 'viewer' } });
+  assert.deepEqual(await lobby.json(), { online: 3, active: 1, rooms: [] });
+  now += 16000;
+  assert.deepEqual(await stats('guest'), { online: 2, active: 1 });
+});
