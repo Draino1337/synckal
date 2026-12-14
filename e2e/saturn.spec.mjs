@@ -78,3 +78,63 @@ test('внутри Сатурна кот смотрит ролик, экран �
   await expect(den).toBeHidden();
   await expect(planet).toBeVisible();
 });
+
+test('Сатурн пересчитывает холст при смене ширины и сохраняет кадр после Home', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/');
+  const planet = page.getByRole('button', { name: 'Сменить ракурс Сатурна' });
+  const canvas = planet.locator('canvas');
+  const checkSize = async () => {
+    await expect.poll(() => canvas.evaluate(c => {
+      const { width, height } = c.getBoundingClientRect();
+      const scale = Math.min(devicePixelRatio, 1600 / width);
+      return c.width === Math.round(width * scale) && c.height === Math.round(height * scale);
+    })).toBe(true);
+  };
+  const digest = () => canvas.evaluate(async c => {
+    const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)));
+  });
+  await checkSize();
+  await expect.poll(() => canvas.evaluate(c => c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3])).toBe(255);
+  const initial = await digest();
+  await planet.press('ArrowRight');
+  await expect.poll(digest).not.toEqual(initial);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkSize();
+  await planet.click();
+  await expect(page.locator('.saturn-zoom')).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await checkSize();
+  await planet.press('Home');
+  await expect.poll(digest).toEqual(initial);
+});
+
+test('живой пролёт можно развернуть по Escape и снова открыть двойным кликом', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const planet = page.getByRole('button', { name: 'Сменить ракурс Сатурна' });
+  const dialog = page.getByRole('dialog', { name: 'Внутри Сатурна' });
+  await planet.press('+');
+  const portal = dialog.locator('.saturn-approach');
+  await expect(portal).toBeVisible();
+  // Фиксируем два момента на шкале пролёта. Меняется сам рисунок без растяжения холста.
+  const sample = ms => portal.evaluate(async (c, time) => {
+    for (const a of c.closest('dialog').getAnimations({ subtree: true })) {
+      if (a.effect.getTiming().duration !== 1250) continue;
+      a.pause();
+      a.currentTime = time;
+    }
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    return Array.from(c.getContext('2d').getImageData(c.width / 2, c.height / 2, 2, 80).data);
+  }, ms);
+  const frame = await sample(250);
+  expect(await sample(500)).not.toEqual(frame);
+  await expect(portal).toHaveCSS('transform', 'none');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await planet.dblclick();
+  await expect(dialog).toBeVisible();
+  await page.getByRole('button', { name: 'К Сатурну' }).click();
+  await expect(dialog).toBeHidden();
+});

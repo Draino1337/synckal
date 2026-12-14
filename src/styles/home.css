@@ -283,7 +283,9 @@
   z-index: -1;
   inset: -18%;
   pointer-events: none;
-  background: radial-gradient(ellipse closest-side at 48% 47%, #f7c79452 24%, #c68cea24 50%, transparent 98%);
+  background:
+    radial-gradient(ellipse 32% 38% at 39% 43%, #b071ff54, #803cfa24 54%, transparent),
+    radial-gradient(ellipse 46% 41% at 51% 51%, #794cff20, transparent);
 }
 .saturn-planet {
   position: absolute;
@@ -331,12 +333,13 @@
   }
   .saturn {
     order: -1;
+    margin-bottom: 32px;
     width: min(100%, max(210px, calc(108svh - 420px)), 560px);
   }
 }
 .saturn-zoom {
   position: absolute;
-  bottom: 1%;
+  top: calc(50% + 32px);
   left: 50%;
   translate: -50% 0;
   display: flex;
@@ -350,6 +353,9 @@
   border: 1px solid #dac9ff38;
   border-radius: 8px;
   transition: background .2s, color .2s;
+}
+@media (max-width: 960px) {
+  .saturn-zoom { top: calc(50% + 18px); }
 }
 .saturn-zoom:hover {
   color: white;
@@ -383,6 +389,9 @@ html:has(.saturn-world[open]) {
 }
 .saturn-approach {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 .saturn-interior {
@@ -494,7 +503,7 @@ html:has(.saturn-world[open]) {
 @media (max-width: 560px) {
   .den-actions { gap: 6px }
   .den-actions .btn { font-size: 12px; padding-inline: 9px }
-  .saturn-zoom { font-size: 12px; padding: 7px 10px; bottom: -3%; }
+  .saturn-zoom { font-size: 12px; padding: 7px 10px; top: calc(50% + 14px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .den-in { transition: none; }

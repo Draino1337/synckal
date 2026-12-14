@@ -10,6 +10,7 @@ const limitPitch = (n: number) => Math.max(-0.72, Math.min(n, 0.74));
 
 export function Saturn() {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const zoomButton = useRef<HTMLButtonElement>(null);
   const button = useRef<HTMLButtonElement>(null);
 
   const [inside, setInside] = useState(false);
@@ -18,39 +19,60 @@ export function Saturn() {
   const approach = useRef<HTMLCanvasElement>(null);
   const flight = useRef<Animation[]>([]);
 
+  const inFlight = useRef(false);
+  const camera = useRef({ longitude: 0, pitch: views[0] });
+  const resumeFlight = useRef<() => void>(null);
+
   useLayoutEffect(() => {
     if (!inside) return;
     const modal = dialog.current!;
     const source = canvas.current!;
     const portal = approach.current!;
-    const rect = source.getBoundingClientRect();
-    portal.style.width = rect.width + 'px';
-    portal.width = source.width;
-    portal.height = source.height;
-    portal.getContext('2d')!.drawImage(source, 0, 0);
     modal.showModal();
-
-    // Один и тот же пролёт в обе стороны. Обратный стартует с текущего кадра.
-    const x = rect.left + rect.width / 2 - innerWidth / 2;
-    const y = rect.top + rect.height / 2 - innerHeight / 2;
-    const zoom = 4 * Math.max(innerWidth, innerHeight) / rect.width;
-    const timing = { duration: matchMedia(motionQuery).matches ? 0 : 1250, fill: 'both' as const };
+    const duration = 1250;
+    const reduced = matchMedia(motionQuery).matches;
+    inFlight.current = !reduced;
+    const timing = { duration: reduced ? 0 : duration, fill: 'both' as const };
     flight.current = [
       portal.animate([
-        { transform: 'translate(' + x + 'px,' + y + 'px)', opacity: 1, easing: 'cubic-bezier(.55,0,.8,.52)' },
-        { transform: 'scale(' + zoom + ')', opacity: 1, offset: .45 },
-        { transform: 'scale(' + zoom * 1.28 + ')', opacity: 0, offset: .62 },
-        { transform: 'scale(' + zoom * 1.28 + ')', opacity: 0 },
+        { opacity: 1 }, { opacity: 1, offset: .41 }, { opacity: 0, offset: .68 }, { opacity: 0 },
       ], timing),
       modal.querySelector('.saturn-interior')!.animate([
         { opacity: 0, transform: 'scale(.18)' },
-        { opacity: 0, transform: 'scale(.18)', offset: .33, easing: 'cubic-bezier(.2,.75,.18,1)' },
+        { opacity: 0, transform: 'scale(.18)', offset: .38, easing: 'cubic-bezier(.2,.75,.18,1)' },
         { opacity: 1, transform: 'scale(1)' },
       ], timing),
       modal.animate([{ opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1 }], timing),
     ];
+    // Используем те же часы, что и у появления комнаты. При Escape в середине
+    // пролёта currentTime сразу идёт в обратную сторону без смены кадра.
+    const clock = flight.current[0];
+    clock.onfinish = () => { inFlight.current = false; };
+    let raf = 0;
+    let render: ReturnType<typeof createSaturnRenderer>;
+    const tick = () => {
+      raf = 0;
+      const progress = Number(clock.currentTime) / duration;
+      if (progress < .68 && render) render(camera.current.longitude, camera.current.pitch, progress);
+      if (clock.playState !== 'finished' && clock.playState !== 'idle') raf = requestAnimationFrame(tick);
+    };
+    const resize = () => {
+      if (reduced || !portal.clientWidth || !portal.clientHeight) return;
+      render = createSaturnRenderer(portal, portal.clientWidth, portal.clientHeight, source.getBoundingClientRect());
+      if (!raf) tick();
+    };
+    const observer = new ResizeObserver(resize);
+    if (!reduced) observer.observe(portal);
+    resumeFlight.current = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
     return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      inFlight.current = false;
+      resumeFlight.current = null;
       for (const a of flight.current) a.cancel();
+      flight.current = [];
       modal.close();
     };
   }, [inside]);
@@ -58,11 +80,13 @@ export function Saturn() {
   function leave() {
     const [first] = flight.current;
     if (!first || first.playbackRate < 0) return;
-    if (matchMedia(motionQuery).matches) return setInside(false);
+    if (matchMedia(motionQuery).matches || first.effect?.getTiming().duration === 0) return setInside(false);
     for (const a of flight.current) {
       a.playbackRate = -1.35;
       a.play();
     }
+    inFlight.current = true;
+    resumeFlight.current?.();
     first.onfinish = () => setInside(false);
   }
 
@@ -78,7 +102,19 @@ export function Saturn() {
     let speed = 0;
     let dragged = false;
     let pointer: { id: number; x: number; y: number; time: number } | null = null;
-    const render = createSaturnRenderer(surface);
+    let render: ReturnType<typeof createSaturnRenderer>;
+    let lastWidth = 0, lastHeight = 0, lastDpr = 0;
+    function resize() {
+      const { width, height } = surface.getBoundingClientRect();
+      if (!width || !height || (width === lastWidth && height === lastHeight && devicePixelRatio === lastDpr)) return;
+      lastWidth = width;
+      lastHeight = height;
+      lastDpr = devicePixelRatio;
+      render = createSaturnRenderer(surface, width, height);
+      refresh();
+    }
+    const size = new ResizeObserver(resize);
+    size.observe(surface);
 
     function refresh() {
       if (!visible || document.hidden || dialog.current?.open || frame) return;
@@ -103,7 +139,12 @@ export function Saturn() {
         pitch = target;
         speed = 0;
       }
-      render(longitude, pitch);
+      camera.current.longitude = longitude;
+      camera.current.pitch = pitch;
+      if (render) {
+        const extent = render(longitude, pitch);
+        zoomButton.current!.style.transform = 'translateY(' + Math.round(extent) + 'px)';
+      }
     }
 
     const observer = new IntersectionObserver(([entry]) => {
@@ -182,11 +223,13 @@ export function Saturn() {
     el.addEventListener('click', changeView, { signal });
     el.addEventListener('keydown', key, { signal });
     modal.addEventListener('close', refresh, { signal });
+    window.addEventListener('resize', resize, { signal });
     motion.addEventListener('change', refresh, { signal });
     document.addEventListener('visibilitychange', refresh, { signal });
     return () => {
       controller.abort();
       cancelAnimationFrame(frame);
+      size.disconnect();
       observer.disconnect();
     };
   }, []);
@@ -197,7 +240,7 @@ export function Saturn() {
         <canvas ref={canvas} aria-hidden="true" />
       </button>
       <span id="saturn-tip">Тяни для поворота · Нажми для смены ракурса</span>
-      <button className="saturn-zoom" type="button" onClick={enter} title="Колесо вверх или двойной клик">
+      <button ref={zoomButton} className="saturn-zoom" type="button" onClick={enter} title="Колесо вверх или двойной клик">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
           <circle cx="6.5" cy="6.5" r="5" /><path d="M10 10l5 5M4 6.5h5M6.5 4v5" />
         </svg>
@@ -208,7 +251,7 @@ export function Saturn() {
           <canvas className="saturn-approach" ref={approach} aria-hidden="true" />
           <div className="saturn-interior">
             <Suspense fallback={<button className="btn btn-ghost" onClick={leave}>К Сатурну</button>}>
-              <Den close={leave} />
+              <Den close={leave} inFlight={inFlight} />
             </Suspense>
           </div>
         </>}

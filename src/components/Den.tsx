@@ -449,7 +449,7 @@ const rect = (x: number, y: number, right: number, bottom: number) => ({
   width: (right - x) / WU * 100 + '%', height: (bottom - y) / (ROWS * 2 * SC) * 100 + '%',
 });
 
-export default function Den({ close }: { close: () => void }) {
+export default function Den({ close, inFlight }: { close: () => void; inFlight: React.RefObject<boolean> }) {
   const [near, setNear] = useState(false);
   const movie = useRef<HTMLVideoElement>(null);
   const progress = useRef<HTMLElement>(null);
@@ -1119,6 +1119,8 @@ export default function Den({ close }: { close: () => void }) {
 
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      // Пока камера летит, комнате достаточно первого кадра. Видео остаётся живым.
+      if (inFlight.current) return;
       if (!t0) t0 = now;
       acc += last ? Math.min(now - last, 100) : 33;
       last = now;
