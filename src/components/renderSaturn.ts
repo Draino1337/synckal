@@ -20,21 +20,23 @@ function makeAtlas(stride: number, w: number, h: number, bold: boolean, chars = 
   const sheet = document.createElement('canvas');
   sheet.width = chars.length * w;
   sheet.height = h;
-  const ctx = sheet.getContext('2d')!;
+  const ctx = sheet.getContext('2d', { willReadFrequently: true })!;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.font = (bold ? 'bold ' : '') + Math.round(w * 1.57) + 'px Consolas, monospace';
   for (let i = 0; i < chars.length; i++) ctx.fillText(chars[i], (i + .5) * w, h * .56, w);
   const pixels = ctx.getImageData(0, 0, sheet.width, h).data;
   const masks = Array.from(chars, (_, i) => {
-    const mask = [];
+    const mask = new Uint32Array(w * h);
+    let size = 0;
     for (let row = 0; row < h; row++) {
       for (let col = 0; col < w; col++) {
         const alpha = pixels[4 * (row * sheet.width + w * i + col) + 3];
-        if (alpha) mask.push(row * stride + col, alpha);
+        // Смещение и альфа в одном числе, без временного массива при смене кегля.
+        if (alpha) mask[size++] = ((row * stride + col) << 8) | alpha;
       }
     }
-    return new Uint32Array(mask);
+    return mask.subarray(0, size);
   });
   return { w, h, masks };
 }
@@ -80,18 +82,20 @@ function ringOpacity(radius: number) {
 }
 
 export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number, cssHeight: number, origin?: DOMRect) {
-  // У полноэкранного пролёта ограничиваем площадь буфера и в портретной ориентации.
-  const cap = origin ? Math.min(1.5, Math.sqrt(1600 * 900 / (cssWidth * cssHeight))) : 1600 / cssWidth;
-  const ratio = Math.min(devicePixelRatio || 1, cap);
+  // На телефоне сохраняем плотность пикселей сцены. Для больших экранов
+  // ограничиваем полноэкранный буфер четырьмя мегапикселями.
+  const sceneWidth = origin?.width ?? cssWidth;
+  const sceneRatio = Math.min(devicePixelRatio || 1, 1600 / sceneWidth);
+  const ratio = origin ? Math.min(sceneRatio, Math.sqrt(4_000_000 / (cssWidth * cssHeight))) : sceneRatio;
   const width = canvas.width = Math.round(cssWidth * ratio);
   const height = canvas.height = Math.round(cssHeight * ratio);
   const ctx = canvas.getContext('2d')!;
-  const sceneWidth = origin?.width ?? cssWidth;
   const radius = sceneWidth * ratio * .199;
   const w = Math.max(4, Math.round(Math.max(6, Math.min(7, sceneWidth / 118)) * ratio));
   const h = Math.round(w * 1.42);
-  const globe = makeAtlas(width, w, h, true);
+  const cloudAtlases: ReturnType<typeof makeAtlas>[] = [];
   const ice = makeAtlas(width, Math.round(w * .7), Math.round(h * .7), true, '.:*=o');
+
   // На узком экране соседние дорожки B проецируются в одну строку знаков.
   const tracks = sceneWidth < 510 ? rings.filter((_, i) => i !== 6 && i !== 9 && i !== 12) : rings;
   const frame = ctx.createImageData(width, height);
@@ -115,16 +119,20 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
       ((b + ((color >>> 16) - b) * mix) << 16) | (Math.round(out) << 24);
   }
 
-  function stamp(sheet: typeof globe, x: number, y: number, index: number, red: number, green: number, blue: number, alpha: number) {
+  function stamp(sheet: ReturnType<typeof makeAtlas>, x: number, y: number, index: number, red: number, green: number, blue: number, alpha: number) {
     const { w, h, masks } = sheet;
     const mask = masks[index];
     const left = Math.round(x - w / 2), top = Math.round(y - h / 2);
     if (left < 0 || left + w > width || top < 0 || top + h > height) return;
     const rgb = (red | 0) | (green << 8) | (blue << 16);
     const to = top * width + left;
-    for (let k = 0; k < mask.length; k += 2) {
-      const a = mask[k + 1] * alpha | 0;
-      if (a) blend(to + mask[k], rgb, a);
+    for (let k = 0; k < mask.length; k++) {
+      const sample = mask[k];
+      const at = to + (sample >>> 8);
+      const a = (sample & 255) * alpha | 0;
+      if (!a) continue;
+      if (pixels[at]) blend(at, rgb, a);
+      else pixels[at] = rgb | (a << 24);
     }
   }
 
@@ -144,7 +152,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
     let ox = width / 2, oy = height / 2, R = radius;
     if (origin) {
       // Камера покидает исходный ракурс, пересекает плоскость льда и входит
-      // в атмосферу. Размер букв остаётся неизменным.
+      // в атмосферу.
       const pan = smooth(flight / .42);
       ox += ((origin.left + origin.width / 2) * ratio - ox) * (1 - pan);
       oy += ((origin.top + origin.height / 2) * ratio - oy) * (1 - pan);
@@ -154,10 +162,14 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
       pitch = pitch * (1 - smooth(flight / .4)) - side * .24 * smooth((flight - .24) / .29);
       angle += flight * .16 + .45 * approach;
     }
-    // При сближении расстояния между частицами растут, сами символы
-    // сохраняют пиксельный размер. Число образцов ограничено и на пролёте.
+    // Знаки растут вместе с сеткой. Перерисовываем шрифт в целых пикселях,
+    // а координаты ячеек меняем плавно, без скачков при смене кегля.
     const spread = (R / radius) ** .63;
     const stepX = w * spread, stepY = h * spread;
+    // Кэшируем до 11 кеглей для обоих направлений пролёта.
+    const level = Math.min(10, Math.round((spread - 1) * 5));
+    const size = Math.round(w * (1 + level / 6));
+    const globe = cloudAtlases[level] ??= makeAtlas(width, size, Math.round(size * 1.42), true);
     const roll = -0.445 + 0.10 * Math.sin(angle * 0.62);
     const cr = Math.cos(roll), sr = Math.sin(roll);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -213,6 +225,9 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
       arc[i] = arc[i - 1] + da * Math.sqrt(sp * sp + cp * cp * sin * sin);
     }
 
+    const flatten = Math.sqrt(q2 * cp * cp + sp * sp);
+    // На дальней дуге пропускаем только целиком скрытые планетой знаки.
+    const hiddenRadius = Math.max(0, 1 - Math.hypot(ice.w, ice.h) / (2 * R * flatten));
     function drawRings(side: number) {
       for (const [radius, opacity, mark] of tracks) {
         // Единый лавандовый градиент с максимумом на плотном кольце B.
@@ -235,6 +250,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
           const a = da * (segment - 1 + (distance - start) / (arc[segment] - start));
           const u = Math.cos(a), v = Math.sin(a);
           const px = radius * u, z = radius * v * side;
+          if (side < 0 && px * px + (z * sp / flatten) ** 2 < hiddenRadius ** 2) continue;
           const x = (px * cr - z * sp * sr) * R;
           const y = (px * sr + z * sp * cr) * R;
           const shimmer = .94 + .06 * Math.cos(9 * (a * side + drift) + radius * 43);
@@ -248,8 +264,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
 
     drawMoons(-1);
     drawRings(-1);
-    const flatten = Math.sqrt(q2 * cp * cp + sp * sp);
-    // Гладкий тёмный силуэт закрывает звёзды и дальние кольца между знаками.
+    // Убираем дальние кольца и спутники внутри диска до отрисовки облаков и градиента.
     const a = cr * cr + sr * sr / (flatten * flatten);
     const b = cr * sr * (1 - 1 / (flatten * flatten));
     for (let j = Math.max(0, Math.floor(oy - R)); j <= oy + R && j < height; j++) {
@@ -263,7 +278,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
     }
     const rows = Math.ceil(R / stepY), cols = Math.ceil(R / stepX);
     const clouds = smooth((flight - .28) / .33);
-    const drift = (spread - 1) * (1 + 5 * clouds);
+    const drift = stepX * clouds * .32;
     for (let row = -rows; row <= rows; row++) {
       const y = stepY * row;
       if (oy + y < 0 || oy + y >= height) continue;
@@ -352,7 +367,10 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
     ctx.beginPath();
     ctx.ellipse(ox, oy, R, R * flatten, roll, 0, Math.PI * 2);
     ctx.fillStyle = shade;
+    // При входе в облака убираем подложку до того, как диск заполнит экран.
+    ctx.globalAlpha = 1 - smooth((flight - .30) / .22);
     ctx.fill();
+    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -383,7 +401,5 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
       }
     }
     ctx.restore();
-    // Вертикальная полуось проекции с учётом поворота, в CSS-пикселях.
-    return R / ratio * Math.max(1, 2.235 * Math.sqrt(sr * sr + cr * cr * sp * sp));
   };
 }
