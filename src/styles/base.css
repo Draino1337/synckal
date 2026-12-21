@@ -379,6 +379,10 @@ a {
   pointer-events: none;
   image-rendering: pixelated;
 }
+/* лампочки не закрывают поле ссылки и панель комнаты */
+.hdr:has(.garland) ~ .page .room {
+  padding-top: 32px;
+}
 @media (max-width: 720px) {
   .hdr-in {
     padding: 0 16px;

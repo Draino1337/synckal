@@ -1,3 +1,4 @@
+import { AmbientLight } from './AmbientLight.tsx';
 import { checkSeek, trackSeek } from '../lib/seek.ts';
 import { VideoReveal } from './VideoReveal.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -491,7 +492,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
       const s = P.current;
       const st = p.getPlayerState();
       const cued = st === S.CUED || st === S.UNSTARTED;
-      setCur(cued && !seekTarget.current ? expectedPos(s, serverNow()) : playerTime(p));
+      setCur(cued && !seekTarget.current ? expectedPos(s, serverNow()) : playerTime(p) || 0);
       setDur(p.getDuration() || 0);
       if (s.live) {
         const current = p.getCurrentTime();
@@ -680,6 +681,12 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const poster = !ready || ytState === S.CUED || ytState === S.UNSTARTED || ytState === S.ENDED;
 
   return (
+    <>
+    {player.videoId && !full && !error && (
+      <AmbientLight key={player.videoId} id={player.videoId}
+        storyboard={player.live ? null : info?.storyboard ?? null}
+        time={cur} duration={dur} playing={player.playing && !blocked && !poster} />
+    )}
     <div className={full ? 'pl is-full' : 'pl'} ref={box}>
       <div className="pl-screen">
         {native && <QualityHint />}
@@ -842,6 +849,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
         </div>
       </div>
     </div>
+    </>
   );
 }
 

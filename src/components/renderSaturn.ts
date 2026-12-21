@@ -81,23 +81,19 @@ function ringOpacity(radius: number) {
   return .48;
 }
 
-export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number, cssHeight: number, origin?: DOMRect) {
-  // На телефоне сохраняем плотность пикселей сцены. Для больших экранов
-  // ограничиваем полноэкранный буфер четырьмя мегапикселями.
-  const sceneWidth = origin?.width ?? cssWidth;
-  const sceneRatio = Math.min(devicePixelRatio || 1, 1600 / sceneWidth);
-  const ratio = origin ? Math.min(sceneRatio, Math.sqrt(4_000_000 / (cssWidth * cssHeight))) : sceneRatio;
+export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number, cssHeight: number) {
+  const ratio = Math.min(devicePixelRatio || 1, 1600 / cssWidth);
   const width = canvas.width = Math.round(cssWidth * ratio);
   const height = canvas.height = Math.round(cssHeight * ratio);
   const ctx = canvas.getContext('2d')!;
-  const radius = sceneWidth * ratio * .199;
-  const w = Math.max(4, Math.round(Math.max(6, Math.min(7, sceneWidth / 118)) * ratio));
+  const R = cssWidth * ratio * .199;
+  const w = Math.max(4, Math.round(Math.max(6, Math.min(7, cssWidth / 118)) * ratio));
   const h = Math.round(w * 1.42);
-  const cloudAtlases: ReturnType<typeof makeAtlas>[] = [];
+  const globe = makeAtlas(width, w, h, true);
   const ice = makeAtlas(width, Math.round(w * .7), Math.round(h * .7), true, '.:*=o');
 
   // На узком экране соседние дорожки B проецируются в одну строку знаков.
-  const tracks = sceneWidth < 510 ? rings.filter((_, i) => i !== 6 && i !== 9 && i !== 12) : rings;
+  const tracks = cssWidth < 510 ? rings.filter((_, i) => i !== 6 && i !== 9 && i !== 12) : rings;
   const frame = ctx.createImageData(width, height);
   const pixels = new Uint32Array(frame.data.buffer);
   const arcSteps = 128;
@@ -148,28 +144,8 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
     pulse: 3 + random(i + 9) * 4,
   }));
 
-  return (angle: number, pitch: number, flight = 0) => {
-    let ox = width / 2, oy = height / 2, R = radius;
-    if (origin) {
-      // Камера покидает исходный ракурс, пересекает плоскость льда и входит
-      // в атмосферу.
-      const pan = smooth(flight / .42);
-      ox += ((origin.left + origin.width / 2) * ratio - ox) * (1 - pan);
-      oy += ((origin.top + origin.height / 2) * ratio - oy) * (1 - pan);
-      const approach = clamp(flight / .68) ** 1.48;
-      R *= (1.25 * Math.max(width, height) / radius) ** approach;
-      const side = pitch < 0 ? -1 : 1;
-      pitch = pitch * (1 - smooth(flight / .4)) - side * .24 * smooth((flight - .24) / .29);
-      angle += flight * .16 + .45 * approach;
-    }
-    // Знаки растут вместе с сеткой. Перерисовываем шрифт в целых пикселях,
-    // а координаты ячеек меняем плавно, без скачков при смене кегля.
-    const spread = (R / radius) ** .63;
-    const stepX = w * spread, stepY = h * spread;
-    // Кэшируем до 11 кеглей для обоих направлений пролёта.
-    const level = Math.min(10, Math.round((spread - 1) * 5));
-    const size = Math.round(w * (1 + level / 6));
-    const globe = cloudAtlases[level] ??= makeAtlas(width, size, Math.round(size * 1.42), true);
+  const ox = width / 2, oy = height / 2;
+  return (angle: number, pitch: number) => {
     const roll = -0.445 + 0.10 * Math.sin(angle * 0.62);
     const cr = Math.cos(roll), sr = Math.sin(roll);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -235,7 +211,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
         const red = violet[0] + (lavender[0] - violet[0]) * sheen;
         const green = violet[1] + (lavender[1] - violet[1]) * sheen;
         const blue = violet[2] + (lavender[2] - violet[2]) * sheen;
-        const spacing = spread * ice.w * (mark === 0 ? 1 : .92) / (radius * R);
+        const spacing = ice.w * (mark === 0 ? 1 : .92) / (radius * R);
         const count = Math.max(1, Math.round(arc[arcSteps] / spacing));
         const step = arc[arcSteps] / count;
         // На обоих стыках отступы двух половин в сумме дают ровно один шаг.
@@ -276,22 +252,17 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
       const left = Math.max(0, Math.floor(center - half)), right = Math.min(width, Math.ceil(center + half));
       pixels.fill(0, j * width + left, j * width + right);
     }
-    const rows = Math.ceil(R / stepY), cols = Math.ceil(R / stepX);
-    const clouds = smooth((flight - .28) / .33);
-    const drift = stepX * clouds * .32;
+    const rows = Math.ceil(R / h), cols = Math.ceil(R / w);
     for (let row = -rows; row <= rows; row++) {
-      const y = stepY * row;
+      const y = h * row;
       if (oy + y < 0 || oy + y >= height) continue;
       for (let col = -cols; col <= cols; col++) {
-        const x = stepX * col;
+        const x = w * col;
         if (ox + x < 0 || ox + x >= width) continue;
-        // Края облаков расходятся от центра, открывая комнату.
-        const mist = clouds && smooth((clouds - Math.sqrt((x / width) ** 2 + (y / height) ** 2)) * 1.6);
-        if (mist === 1) continue;
         const nx = (x * cr + y * sr) / R;
         const ny = (y * cr - x * sr) / (R * flatten);
         const d = 1 - nx * nx - ny * ny;
-        const coverage = clamp(.5 + d * R / (stepX + stepY));
+        const coverage = clamp(.5 + d * R / (w + h));
         if (!coverage) continue;
         // Первая точка встречи луча камеры с поверхностью эллипсоида.
         const nz = Math.sqrt(Math.max(0, d));
@@ -304,8 +275,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
         // Все пространственные частоты целые по долготе, на шве нет скачка.
         const wave = .015 * Math.sin(longitude * 4 + latitude * 9)
           + .006 * Math.cos(longitude * 7 - latitude * 12);
-        const wisps = clouds && clouds * Math.sin(18 * longitude + 33 * latitude + 2 * Math.sin(7 * longitude - latitude * 11));
-        const t = latitude + wave + .046 * wisps;
+        const t = latitude + wave;
         const grain = .5 + .29 * Math.sin(13 * longitude + 23 * latitude)
           + .21 * Math.cos(9 * longitude - 18 * latitude);
         const variant = Math.min(2, Math.floor(grain * 3));
@@ -338,7 +308,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
         const reflected = (1 - day) * .09 * Math.exp(-8 * latitude * latitude);
         const polar = smooth((-latitude - .65) * 4);
         const light = clamp((.15 + direct * limb * (1 - shadow * .88)) * albedo
-          + reflected + .09 * haze + (grain - .5) * .065 + .08 * polar - .11 * hex + .1 * wisps);
+          + reflected + .09 * haze + (grain - .5) * .065 + .08 * polar - .11 * hex);
         // Общая диагональ для облаков и просветов между ними.
         const gradient = clamp(.48 - (.39 * x + .32 * y) / R);
         const mid = smooth(gradient / .62);
@@ -347,9 +317,8 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
         const red = (94 + 76 * mid + 84 * high) * intensity;
         const green = (62 + 54 * mid + 113 * high) * intensity;
         const blue = (237 + 18 * mid) * intensity;
-        stamp(globe, ox + x + drift * Math.sin(2 * row + col),
-          oy + y + drift * Math.sin(col * 3 - row), Math.round(8 * light) * 3 + variant,
-          red, green, blue, coverage * (1 - mist));
+        stamp(globe, ox + x, oy + y, Math.round(8 * light) * 3 + variant,
+          red, green, blue, coverage);
       }
     }
     drawRings(1);
@@ -367,10 +336,7 @@ export function createSaturnRenderer(canvas: HTMLCanvasElement, cssWidth: number
     ctx.beginPath();
     ctx.ellipse(ox, oy, R, R * flatten, roll, 0, Math.PI * 2);
     ctx.fillStyle = shade;
-    // При входе в облака убираем подложку до того, как диск заполнит экран.
-    ctx.globalAlpha = 1 - smooth((flight - .30) / .22);
     ctx.fill();
-    ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

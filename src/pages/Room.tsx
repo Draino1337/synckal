@@ -254,8 +254,6 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
         </aside>
       </div>
 
-      {/* подсветка — в портал: у .page есть transform, и position: fixed считался бы от страницы, а не от окна */}
-      {room.player.videoId && createPortal(<div className="room-glow" aria-hidden="true" />, document.body)}
       {renaming && <NameModal initial={name} onDone={saveName} onCancel={() => setRenaming(false)} />}
       {createPortal(
         <div className={toastOn ? 'toast px px-raised is-on' : 'toast px px-raised'} role="status" aria-live="polite">

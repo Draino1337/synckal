@@ -628,3 +628,59 @@ test('CC и клавиша C оставляют нижнюю границу YouT
     await expect(frame).not.toHaveCSS('bottom', '0px');
   }
 });
+
+test('подсветка следует за раскадровкой и приглушается на паузе', async ({ page }) => {
+  await setup(page, 'Анна');
+  const url = 'https://i.ytimg.com/test.jpg';
+  await page.route('**/api/video/aaaaaaaaaaa', route => route.fulfill({ json: {
+    likes: null, dislikes: null, views: null, chapters: [], storyboard: { url, w: 160, h: 90, count: 2, cols: 2, rows: 1, interval: 10000 },
+  } }));
+  await page.route(url, route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="90"><path fill="#03afff" d="M0 0h160v90H0z"/><path fill="#ff5268" d="M160 0h160v90H160z"/></svg>',
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  await expect(page.locator('.room')).toBeVisible();
+  await expect(page.locator('.pl-light')).toHaveCount(0);
+  await add(page, 'aaaaaaaaaaa');
+  const light = page.locator('.pl-light');
+  await expect(light).toHaveClass(/active/);
+  await expect(light.locator('canvas:first-child')).toHaveClass('lit');
+  const brightness = () => light.evaluate(el => Number(getComputedStyle(el).opacity));
+  const active = await brightness();
+  await page.getByLabel('Пауза', { exact: true }).click();
+  await expect(light).not.toHaveClass(/active/);
+  expect(await brightness()).toBeLessThan(active);
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(light.locator('canvas:last-child')).toHaveClass('lit');
+  await page.getByLabel('Играть', { exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(light).toHaveClass(/active/);
+  expect(await light.boundingBox()).toEqual(await page.locator('.pl').boundingBox());
+});
+
+test('подсветка переживает сбой одного листа раскадровки', async ({ page }) => {
+  await setup(page, 'Анна');
+  await page.route('**/api/video/aaaaaaaaaaa', route => route.fulfill({ json: {
+    likes: null, dislikes: null, views: null, chapters: [], storyboard: { url: 'https://i.ytimg.com/sheet$M.jpg', w: 160, h: 90, count: 2, cols: 1, rows: 1, interval: 10000 },
+  } }));
+  await page.route('https://i.ytimg.com/sheet0.jpg', route => route.abort());
+  await page.route('https://i.ytimg.com/sheet1.jpg', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"><path fill="#ff5268" d="M0 0h160v90H0z"/></svg>',
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Создать комнату' }).click();
+  await expect(page.locator('.room')).toBeVisible();
+  const failed = page.waitForEvent('requestfailed', r => r.url().endsWith('sheet0.jpg'));
+  await add(page, 'aaaaaaaaaaa');
+  await failed;
+  await page.getByLabel('Пауза', { exact: true }).click();
+  const next = page.waitForResponse('https://i.ytimg.com/sheet1.jpg');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await next;
+  await expect(page.locator('.pl-light canvas.lit')).toHaveCount(1);
+});
