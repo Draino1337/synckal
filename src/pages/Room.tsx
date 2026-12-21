@@ -11,6 +11,7 @@ import { Icon } from '../components/Icon.tsx';
 import { useVideoInfo } from '../lib/videoInfo.ts';
 import { Votes } from '../components/Votes.tsx';
 import { RoomScene } from '../components/RoomScene.tsx';
+import { LostSofa } from '../components/LostSofa.tsx';
 import { RoomCat } from '../components/RoomCat.tsx';
 
 function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n: string) => void; onCancel?: () => void }) {
@@ -33,6 +34,7 @@ function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n:
           if (n) onDone(n);
         }}
       >
+        <pre className="modal-cat" aria-hidden="true">{' /\\_/\\\n( ^.^ )\n > ^ <'}</pre>
         <h2 id="nm-h">Как тебя зовут?</h2>
         <p>Ник увидят остальные в комнате. Его можно поменять потом.</p>
         <label className="q-field px px-well">
@@ -138,6 +140,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
 
   if (status === 'missing') return (
     <div className="wrap lost">
+      <LostSofa />
       <h1>Комната больше не существует</h1>
       <p>Проверь код или создай новую комнату по ссылке.</p>
       <div className="empty-acts">
@@ -169,6 +172,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
       <>
         <RoomScene key="leave" mode="leave" />
         <div className="wrap lost">
+          <LostSofa />
           <h1>Тебя выгнали из комнаты</h1>
           <p>Ведущий или модератор убрал тебя из этой комнаты.</p>
           <a className="btn btn-primary" href="/" onClick={link}>
@@ -183,7 +187,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
     return (
       <>
       {arrival}
-      <div className="wrap lost">
+      <div className="wrap lost is-loading">
         <p className="loading">
           Подключаемся к комнате<i className="caret" />
         </p>
@@ -207,7 +211,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
               <Player invite={copy} copied={copied} player={room.player} serverNow={serverNow} canControl={canControl} send={send} notify={notify} info={info} onDur={setDur} />
               {status === 'reconnecting' && <span className="room-warn px px-raised">Связь потеряна, переподключаемся…</span>}
             </div>
-            <div className={room.player.videoId ? 'now-row now-glass' : 'now-row'}>
+            <div className={room.player.videoId ? 'now-row now-glass px' : 'now-row'}>
               <div className="now">
                 {room.player.videoId && (
                   <>

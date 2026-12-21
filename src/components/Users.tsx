@@ -58,7 +58,7 @@ export function Users({ room, you, myRole, send, onRename, onInvite, copied }: P
           const canAct = !me && (leader || (staff && u.role === 'user'));
           return (
             <li key={u.id} className="u">
-              <i className="u-dot" style={{ background: u.color }} />
+              <i className="u-dot" style={{ background: u.color }} aria-hidden="true">{[...u.name][0]?.toUpperCase()}</i>
               <span className="u-name">
                 {u.name}
                 {me && <em> (ты)</em>}

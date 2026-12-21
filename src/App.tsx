@@ -5,6 +5,7 @@ import { AsciiLogo } from './components/AsciiLogo.tsx';
 import { Garland } from './components/Garland.tsx';
 import { HeaderSky } from './components/HeaderSky.tsx';
 import { HeaderStatus, type Presence } from './components/HeaderStatus.tsx';
+import { LostSofa } from './components/LostSofa.tsx';
 import { HeaderClock } from './components/HeaderClock.tsx';
 import { Home } from './pages/Home.tsx';
 import { RoomScene } from './components/RoomScene.tsx';
@@ -54,6 +55,7 @@ export default function App() {
           <Room id={roomId} onPresence={setInRoom} />
         ) : lost ? (
           <div className="wrap lost">
+            <LostSofa />
             <h1>Такой страницы нет</h1>
             <p>Комнаты живут по адресу вида /r/код.</p>
             <a className="btn btn-primary" href="/" onClick={link}>

@@ -32,17 +32,38 @@ function grain(): string {
   for (let i = 0; i < 48 * 48; i++) {
     const r = rand();
     const at = `x='${i % 48}' y='${Math.floor(i / 48)}' width='1' height='1'`;
-    if (r < 0.06) body += `<rect ${at} fill='#fff' fill-opacity='0.035'/>`;
-    else if (r < 0.1) body += `<rect ${at} fill='#000' fill-opacity='0.25'/>`;
+    if (r < 0.06) body += `<rect ${at} fill='#fff' fill-opacity='0.022'/>`;
+    else if (r < 0.1) body += `<rect ${at} fill='#000' fill-opacity='0.13'/>`;
   }
   return svg(body, 48);
 }
+
+/** Рамки панелей под курсором светлеют, как от фонарика: передаём им координаты курсора, не чаще раза в кадр. */
+function trackLight() {
+  let frame = 0;
+  let last: PointerEvent;
+  const apply = () => {
+    frame = 0;
+    if (!(last.target instanceof Element)) return;
+    for (let el = last.target.closest<HTMLElement>(LIT); el; el = el.parentElement?.closest<HTMLElement>(LIT) ?? null) {
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${Math.round(last.clientX - r.left)}px`);
+      el.style.setProperty('--my', `${Math.round(last.clientY - r.top)}px`);
+    }
+  };
+  document.addEventListener('pointermove', (e) => {
+    last = e;
+    frame ||= requestAnimationFrame(apply);
+  }, { passive: true });
+}
+const LIT = '.px, .card, .btn-ghost, .chip';
 
 /** Ставит CSS-переменные --mz1…--mz4 и --tex и включает мозаичное появление для всех .rv на странице. */
 export function initPixel() {
   const root = document.documentElement.style;
   mosaicMasks().forEach((m, i) => root.setProperty(`--mz${i + 1}`, m));
   root.setProperty('--tex', grain());
+  if (matchMedia('(hover: hover)').matches) trackLight();
 
   const io = new IntersectionObserver(
     (entries) => {
@@ -55,6 +76,12 @@ export function initPixel() {
           n++;
           // атрибут, а не класс: React перезаписывает className при обновлении и стёр бы отметку
           el.dataset.in = '';
+          // появление проигрываем один раз: при перестановке карточек браузер запускал его заново
+          el.addEventListener('animationend', function end(ev) {
+            if (ev.target !== el || ev.animationName !== 'rv-rise') return;
+            el.dataset.in = 'done';
+            el.removeEventListener('animationend', end);
+          });
           io.unobserve(el);
         }
       }

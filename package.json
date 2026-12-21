@@ -1,7 +1,7 @@
 {
   "name": "synckal",
   "private": true,
-  "version": "1.20.11",
+  "version": "1.21.0",
   "type": "module",
   "description": "Смотрите YouTube с друзьями синхронно: комнаты, общий плейлист, чат.",
   "scripts": {

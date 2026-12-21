@@ -233,7 +233,11 @@ export function Starfield() {
 
   return (
     <>
-      <canvas ref={nebula} width={560} height={340} className="stars nebula" aria-hidden="true" />
+      <div className="nebula-wrap" aria-hidden="true">
+        <div>
+          <canvas ref={nebula} width={560} height={340} className="stars nebula" />
+        </div>
+      </div>
       <canvas ref={ref} className="stars" aria-hidden="true" />
     </>
   );

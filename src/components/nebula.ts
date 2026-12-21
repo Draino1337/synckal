@@ -39,12 +39,15 @@ export function paintNebula(canvas: HTMLCanvasElement) {
       const violet = Math.exp(-upper * upper) * (0.14 + x) + Math.exp(-lower * lower) * (1.1 - x);
       const cloud = violet * Math.max(0.05, 0.52 + dust * 1.45 + warp * 0.45);
       const blue = Math.exp(-((d - 0.92 + x * 0.7) ** 2) * 12) * (0.6 + warp);
-      const pink = Math.max(0, cloud * (noise(x * 5, y * 4 + 18) - 0.4));
+      const pink = Math.max(0, cloud * (noise(x * 5, y * 4 + 18) - 0.34));
+      // Тёплые прожилки в самых плотных облаках и холодная дымка по их краям, чтобы небо не было одноцветным.
+      const ember = Math.max(0, cloud - 0.62) * Math.max(0, noise(x * 9 + 31, y * 8) - 0.35);
+      const frost = Math.max(0, 0.34 - Math.abs(cloud - 0.34)) * Math.max(0, noise(x * 3 + 7, y * 3 + 40) - 0.42);
       const grain = random() * 2;
       const i = 4 * (row * width + col);
-      pixels.data[i] = 10 + cloud * 60 + pink * 58 + blue * 8 + grain;
-      pixels.data[i + 1] = 8 + cloud * 32 + blue * 11 + grain;
-      pixels.data[i + 2] = 24 + cloud * 111 + blue * 39 + violet * 18 + grain;
+      pixels.data[i] = 9 + cloud * 62 + pink * 92 + ember * 150 + blue * 8 + grain;
+      pixels.data[i + 1] = 8 + cloud * 32 + pink * 6 + ember * 62 + frost * 150 + blue * 13 + grain;
+      pixels.data[i + 2] = 24 + cloud * 113 + pink * 20 + frost * 210 + blue * 44 + violet * 18 + grain;
       pixels.data[i + 3] = 255;
     }
   }

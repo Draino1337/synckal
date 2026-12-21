@@ -25,20 +25,21 @@
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
   --dot: 'DotGothic16', var(--mono);
 
-  --bg: #0a0a0c;
-  --ink: #ecebf1;
-  --muted: #a29fae;
-  --dim: #8d8a99;
-  --faint: #817e8d; /* не темнее: иначе мелкий текст на панелях ниже контраста 4.5:1 (WCAG AA) */
-  --sky: #d2d0da; /* мелкие подписи прямо на звёздном фоне: светлее --muted и без фиолетового оттенка */
-  --line: #1f1e24;
-  --line2: #2c2b32;
-  --line3: #5b5a66;
-  --card: #0f0f12;
-  --solid: #0f0f12;
-  --surf2: #1c1b21;
-  --well: #0b0b0d;
-  --soft: rgba(255, 255, 255, 0.04);
+  /* весь графит — с ночным фиолетовым подтоном: панели сделаны из того же неба, что и фон */
+  --bg: #09080f;
+  --ink: #f0eef7;
+  --muted: #aca7bf;
+  --dim: #9790ad;
+  --faint: #8d86a4; /* не темнее: иначе мелкий текст на панелях ниже контраста 4.5:1 (WCAG AA) */
+  --sky: #d5d1e2; /* мелкие подписи прямо на звёздном фоне: светлее --muted */
+  --line: #221e34;
+  --line2: #352e4f;
+  --line3: #6d6197;
+  --card: #13111f;
+  --solid: #13111f;
+  --surf2: #1e1a31;
+  --well: #0c0a16;
+  --soft: rgba(196, 176, 255, 0.07);
   --a: #b8a7f0;
   --a-ink: #d9cffd;
   --a-deep: #7e6fc4;
@@ -50,7 +51,11 @@
   --b-soft: rgba(224, 182, 74, 0.14);
   --good: #3fb950;
   --bad: #f24d5c;
+  --ice: #8fdcf5;
+  --rose: #f3a3d0;
   --shadow: none;
+  --out: cubic-bezier(0.16, 1, 0.3, 1); /* быстрый старт, мягкая остановка — общая кривая сайта */
+  --spring: linear(0, 0.36 9%, 0.86 21%, 1.06 31%, 1.09 38%, 1.03 52%, 0.99 66%, 1);
   color-scheme: dark;
 }
 
@@ -79,6 +84,10 @@ body {
   -webkit-font-smoothing: antialiased;
   overflow-x: clip; /* clip, а не hidden — чтобы не ломать position: sticky */
 }
+::selection {
+  background: #7e5fe0;
+  color: #fff;
+}
 body::before {
   content: '';
   position: fixed;
@@ -86,7 +95,7 @@ body::before {
   z-index: -1;
   pointer-events: none;
   /* звёзды рисует <Starfield>, сверху — едва заметная виньетка */
-  background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.55));
+  background: radial-gradient(120% 90% at 50% 40%, transparent 50%, rgba(4, 3, 12, 0.62));
 }
 h1,
 h2,
@@ -170,6 +179,12 @@ a {
   pointer-events: none;
   transition: transform 0.12s steps(2), background-color 0.15s;
 }
+.btn-primary {
+  transition: filter 0.25s;
+}
+.btn-primary:hover:not(:disabled) {
+  filter: drop-shadow(0 0 18px #a98bff80);
+}
 .btn-primary::before {
   z-index: -2;
   transform: translate(var(--off), var(--off));
@@ -179,9 +194,10 @@ a {
 .btn-primary::after {
   z-index: -1;
   background-color: var(--a);
-  background-image: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.5) 51%, transparent 57%);
+  background-image: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.5) 51%, transparent 57%),
+    linear-gradient(#ffffff59 0 2px, transparent 2px calc(100% - 3px), #6a4fc06b calc(100% - 3px)), linear-gradient(#d8c8ff, #ab92f7);
   background-repeat: no-repeat;
-  background-size: 260% 100%;
+  background-size: 260% 100%, auto, auto;
   background-position: 170% 0;
   animation: shine 5s 1.8s steps(12) infinite;
 }
@@ -198,8 +214,11 @@ a {
   animation: none;
   background-image: none;
 }
+.btn-primary:hover:not(:disabled)::before {
+  transform: translate(calc(var(--off) + 2px), calc(var(--off) + 2px));
+}
 .btn-primary:hover:not(:disabled)::after {
-  background-color: var(--a-ink);
+  transform: translate(-1px, -1px);
 }
 .btn-primary:active:not(:disabled) {
   transform: translate(calc(var(--off) - 2px), calc(var(--off) - 2px));
@@ -220,22 +239,24 @@ a {
 .btn-ghost {
   --c: 3px;
 }
-.btn-ghost:hover {
+.btn-ghost:hover:not(:disabled) {
   --rim: var(--line3);
+  --fill: linear-gradient(#2b2447, #1d1832);
+}
+.btn-ghost:active:not(:disabled) {
+  transform: translateY(1px);
+}
+/* значок в кнопке отвечает на наведение своим движением */
+.btn svg {
+  transition: transform 0.35s var(--spring);
+}
+.btn:hover:not(:disabled) svg {
+  transform: translateY(-1px) scale(1.12);
 }
 .btn-sm {
   height: 40px;
   padding: 0 16px;
   font-size: 14px;
-}
-@keyframes shine {
-  0% {
-    background-position: 170% 0;
-  }
-  24%,
-  100% {
-    background-position: -70% 0;
-  }
 }
 
 /* ───────── шапка ───────── */
@@ -244,8 +265,32 @@ a {
   top: 0;
   z-index: 50;
   height: var(--hdr);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  border-bottom: 1px solid #2a2342;
+  background: linear-gradient(#0a0912, #100c1f);
+  overflow-x: clip; /* луч уезжает за край, а гирлянда свисает вниз — поэтому только по x */
+  overflow-y: visible;
+}
+/* тонкий луч бежит по нижней кромке шапки */
+.hdr::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 34%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #b79cff 45%, #ffe9c9 50%, #b79cff 55%, transparent);
+  /* только transform: луч двигает видеокарта, без перерисовки шапки */
+  animation: hdr-ray 14s 3s linear infinite both;
+  pointer-events: none;
+}
+@keyframes hdr-ray {
+  0% {
+    transform: translateX(-100%);
+  }
+  45%,
+  100% {
+    transform: translateX(300%);
+  }
 }
 .hdr-in {
   height: 100%;
@@ -401,9 +446,16 @@ a {
   color: var(--dim);
   cursor: text;
 }
+.q-field {
+  transition: color 0.2s, filter 0.25s;
+}
+.q-field:hover {
+  --rim: var(--line3);
+}
 .q-field:focus-within {
-  --rim: var(--a-deep);
+  --rim: var(--a);
   color: var(--a);
+  filter: drop-shadow(0 0 12px #8a63ff66);
 }
 .q-field input {
   flex: 1;
@@ -465,15 +517,19 @@ a {
   width: 10px;
   height: 10px;
   background: var(--dim);
-  transition: transform 0.15s steps(3), background-color 0.15s;
+  transition: transform 0.3s var(--spring), background-color 0.15s;
+}
+.tgl:hover i {
+  box-shadow: inset 0 0 0 1px var(--a);
 }
 .tgl input:checked + i {
-  background: var(--a-f);
+  background: linear-gradient(90deg, #3a2c66, #5a429c);
   box-shadow: inset 0 0 0 1px var(--a-deep);
 }
 .tgl input:checked + i::after {
   transform: translateX(14px);
-  background: var(--a);
+  background: #e6dbff;
+  box-shadow: 0 0 10px #b99aff;
 }
 .tgl input:focus-visible + i {
   outline: 2px solid var(--a);
@@ -488,19 +544,46 @@ a {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(5, 5, 8, 0.72);
-  animation: page-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+  background: radial-gradient(ellipse at 50% 45%, #1a1038b8, #05040ce6 70%);
+  backdrop-filter: blur(10px) saturate(130%);
+  animation: fade-in 0.25s ease-out both;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }
 .modal-box {
   --c: 5px;
+  --rim: linear-gradient(#a98fe8, #4b3d77 45%, #3a3060);
+  animation: modal-in 0.55s var(--spring) both;
   display: grid;
   gap: 14px;
   width: min(420px, 100%);
   padding: 28px;
 }
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.94);
+  }
+}
+/* котик сидит на верхней кромке окна */
+.modal-cat {
+  position: absolute;
+  right: 34px;
+  bottom: calc(100% - 3px);
+  margin: 0;
+  color: var(--a);
+  font: 700 13px/13px var(--mono);
+  white-space: pre;
+  pointer-events: none;
+}
 .modal-box h2 {
-  font: 400 26px/1.1 var(--dot);
-  letter-spacing: -1px;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
 }
 .modal-box p {
   color: var(--muted);
@@ -527,9 +610,11 @@ a {
   font-weight: 600;
   opacity: 0;
   pointer-events: none;
-  transform: translate(-50%, 12px);
-  transition: opacity 0.2s steps(3), transform 0.2s steps(3);
-  --rim: var(--b-deep);
+  transform: translate(-50%, 22px) scale(0.96);
+  transition: opacity 0.2s, transform 0.45s var(--spring);
+  --rim: linear-gradient(90deg, var(--b), #7a5b1c);
+  --fill: linear-gradient(100deg, #33270f, #1c1829 60%);
+  filter: drop-shadow(0 8px 24px #05030cb0);
 }
 .toast.is-on {
   opacity: 1;
@@ -539,14 +624,42 @@ a {
 /* ───────── «не найдено» и загрузка ───────── */
 .lost {
   display: grid;
-  justify-items: start;
+  place-content: center;
+  justify-items: center;
   gap: 14px;
-  padding-top: 12vh;
-  padding-bottom: 12vh;
+  min-height: calc(100svh - var(--hdr));
+  padding-block: 32px 56px;
+  text-align: center;
 }
 .lost h1 {
-  font: 400 clamp(28px, 5vw, 44px)/1.1 var(--dot);
-  letter-spacing: -1px;
+  font-size: clamp(28px, 4.4vw, 48px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.lost .btn {
+  margin-top: 10px;
+}
+/* улетевший диван (LostSofa.tsx) */
+.lost-sofa {
+  width: min(560px, 92vw);
+  height: auto;
+  margin-bottom: -8px;
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lost-sofa {
+    animation: sofa-float 9s ease-in-out infinite alternate;
+  }
+}
+@keyframes sofa-float {
+  from {
+    transform: translateY(8px) rotate(-4deg);
+  }
+  to {
+    transform: translateY(-10px) rotate(4deg);
+  }
 }
 .lost p {
   color: var(--ink);
@@ -578,6 +691,38 @@ a {
   pointer-events: none;
   image-rendering: pixelated;
 }
+/* Туманность медленно плывёт и дышит. Движется только готовый слой, поэтому кадры страницы это не отнимает;
+   в комнате стоит на месте, чтобы не делить видеокарту с видео. */
+.nebula-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stars.nebula {
+  position: absolute;
+  image-rendering: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nebula-wrap > div {
+    position: absolute;
+    inset: 0;
+    animation: nebula-drift 70s ease-in-out infinite alternate;
+    will-change: transform;
+  }
+  body:has(.room) .nebula-wrap > div {
+    animation-play-state: paused;
+  }
+}
+@keyframes nebula-drift {
+  from {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.16) translate(-2.4%, 2%) rotate(0.8deg);
+  }
+}
 /* На телефонах поворачиваем туманность, чтобы облака не растягивались. */
 @media (orientation: portrait) {
   .stars.nebula {
@@ -602,7 +747,9 @@ a {
 }
 @media (prefers-reduced-motion: reduce) {
   .page,
-  .modal {
+  .modal,
+  .modal-box,
+  .hdr::after {
     animation: none;
   }
 }

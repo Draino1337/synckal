@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { go, link } from '../router.ts';
 import { clientId, createRoom, roomFromInput, thumb } from '../lib/util.ts';
 import { Icon } from '../components/Icon.tsx';
+import { DivanScene } from '../components/DivanScene.tsx';
 import { Saturn } from '../components/Saturn.tsx';
 import { ScatterWord } from '../components/ScatterWord.tsx';
 import type { Role } from '../lib/room.ts';
@@ -28,23 +29,25 @@ function names(users: ListedRoom['users']) {
 
 function RoomCard({ r }: { r: ListedRoom }) {
   return (
-    <a href={`/r/${r.id}`} onClick={link} className="rc card hov rv">
+    <a href={`/r/${r.id}`} onClick={link} className={r.playing ? 'rc card rv is-live' : 'rc card rv'}>
+      {/* размытая обложка под карточкой: каждая комната светится цветами своего видео */}
+      {r.videoId && <img className="rc-glow" src={thumb(r.videoId)} alt="" aria-hidden="true" loading="lazy" />}
       <div className="rc-shot">
-        {r.videoId ? <img src={thumb(r.videoId)} alt="" loading="lazy" width={320} height={180} /> : <pre className="rc-tv" aria-hidden="true">{'[ ▶ ]\nпусто'}</pre>}
-        {/* без видео плашка не нужна: экран и так пишет «пусто» */}
-        {r.videoId && <span className={r.playing ? 'rc-state is-live' : 'rc-state'}>{r.playing ? <><i /> {r.live ? 'LIVE' : 'смотрят'}</> : 'пауза'}</span>}
+        {r.videoId ? <img src={thumb(r.videoId)} alt="" loading="lazy" width={320} height={180} /> : <pre className="rc-tv" aria-hidden="true">{' /\\_/\\\n( -.- ) zZ\n > ^ <'}</pre>}
+        {/* без видео плашка не нужна: на экране спит котик */}
+        {r.videoId && (
+          <span className="rc-state">
+            {r.playing ? <><span className="q-wave is-playing" aria-hidden="true"><i /><i /><i /><i /></span> {r.live ? 'LIVE' : 'смотрят'}</> : 'пауза'}
+          </span>
+        )}
+        {r.queue > 0 && <span className="rc-queue">+{r.queue} в очереди</span>}
+        <span className="rc-go" aria-hidden="true"><Icon name="play" size={22} /></span>
       </div>
       <div className="rc-body">
         <b className="rc-video" title={r.video}>
           {r.video || 'Ждут, кто включит видео'}
         </b>
-        {(r.author || r.queue > 0) && (
-          <small className="rc-author">
-            {r.author}
-            {r.author && r.queue > 0 && ' · '}
-            {r.queue > 0 && <span className="rc-queue">+{r.queue} в очереди</span>}
-          </small>
-        )}
+        {r.author && <small className="rc-author">{r.author}</small>}
         <div className="rc-foot">
           <span className="rc-faces" aria-hidden="true">
             {r.users.slice(0, 5).map((u, i) => (
@@ -59,7 +62,7 @@ function RoomCard({ r }: { r: ListedRoom }) {
           </span>
         </div>
         <span className="rc-name">
-          {r.title || 'Комната'} <em>/r/{r.id}</em>
+          <span>{r.title || 'Комната'}</span> <em>/r/{r.id}</em>
         </span>
       </div>
     </a>
@@ -112,6 +115,14 @@ export function Home({ onPresence }: { onPresence: (data: Presence | null) => vo
     };
   }, [refresh, onPresence]);
 
+  // пока комнаты за краем экрана, их анимации стоят: иначе браузер считал бы их каждый кадр впустую
+  const roomsEl = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const io = new IntersectionObserver(([e]) => roomsEl.current?.toggleAttribute('data-near', e.isIntersecting), { rootMargin: '-8px' });
+    io.observe(roomsEl.current!);
+    return () => io.disconnect();
+  }, []);
+
   const create = async () => {
     setBusy(true);
     setErr('');
@@ -124,7 +135,8 @@ export function Home({ onPresence }: { onPresence: (data: Presence | null) => vo
   };
 
   return (
-    <div className="wrap home">
+    <div className="home">
+      <div className="wrap">
       <section className="hero">
         <div className="hero-text">
           <h1 className="hero-h">
@@ -173,16 +185,18 @@ export function Home({ onPresence }: { onPresence: (data: Presence | null) => vo
         </a>
       </section>
 
-      <section id="rooms" className="rooms" aria-labelledby="rooms-h">
-        <h2 id="rooms-h" className="label">
-          Комнаты{rooms && rooms.length > 0 ? ` · ${rooms.length}` : ''}
+      <section ref={roomsEl} id="rooms" className="rooms" aria-labelledby="rooms-h">
+        <h2 id="rooms-h" className="rooms-h">
+          Комнаты{' '}{rooms && rooms.length > 0 && <span className="chip">{rooms.length}</span>}
         </h2>
         {failed && <div className="rooms-failed" role="alert">
           Не удалось обновить комнаты.{updated && ' Последнее обновление в ' + updated}
           <button className="btn btn-sm btn-ghost" onClick={() => setRefresh(n => n + 1)}>Повторить</button>
         </div>}
         {failed && !rooms?.length ? null : rooms === null ? (
-          <p className="rooms-none">Загружаем…</p>
+          <div className="rooms-grid" aria-label="Загружаем комнаты" role="status">
+            {[0, 1, 2, 3].map((i) => <span key={i} className="rc-wait" style={{ animationDelay: `${i * 0.14}s` }} />)}
+          </div>
         ) : rooms.length === 0 ? (
           <p className="rooms-none">Сейчас никто не смотрит. Создай комнату и пригласи друзей.</p>
         ) : (
@@ -193,6 +207,8 @@ export function Home({ onPresence }: { onPresence: (data: Presence | null) => vo
           </div>
         )}
       </section>
+      </div>
+      <DivanScene rooms={rooms?.length ?? 0} />
     </div>
   );
 }

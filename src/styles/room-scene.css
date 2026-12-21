@@ -80,14 +80,28 @@
   .room-transition > :is(.room, .home) {
     animation: orbit-reveal 320ms cubic-bezier(0.18, 0.7, 0.3, 1) both;
   }
-  .room-arrival + :is(.room, .home) {
-    animation: none;
+  /* за сценой входа комната собирается по частям: плеер, затем участники и чат */
+  .room-transition > .room .room-side > * {
+    animation: side-in 0.6s 0.1s var(--out) both;
+  }
+  .room-transition > .room .room-side > :last-child {
+    animation-delay: 0.2s;
+  }
+  .room-transition > .room .now-row {
+    animation: orbit-caption 0.6s 0.25s var(--out) both;
+  }
+  .room-arrival + :is(.room, .home),
+  .room-arrival + .room :is(.room-side > *, .now-row) {
+    animation: none !important;
   }
   .farewell > :is(h1, p, a) {
     animation: orbit-caption 480ms 560ms both;
   }
   .farewell p { animation-delay: 650ms; }
   .farewell a { animation-delay: 740ms; }
+}
+@keyframes side-in {
+  from { opacity: 0; transform: translateX(28px); }
 }
 @keyframes orbit-fade {
   0%, 100% { opacity: 0; }

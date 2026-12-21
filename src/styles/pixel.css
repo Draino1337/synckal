@@ -23,6 +23,24 @@
   --c: 3px;
 }
 
+/* Свет под курсором: координаты ставит lib/pixel.ts. Свойства не наследуются, иначе поле внутри панели
+   взяло бы координаты самой панели; псевдоэлементы берут их явно. */
+@property --mx {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -400px;
+}
+@property --my {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: -400px;
+}
+@property --lit {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
 /* Панель: рамка (::before) и заливка с зерном (::after) обрезаны по контуру, сам элемент — нет,
    поэтому выпадающие списки и подсказки внутри панели не срезаются. */
 .px,
@@ -61,10 +79,17 @@
 .chip::before,
 .hdr-news::before,
 .hdr-ver::before {
+  --mx: inherit;
+  --my: inherit;
   inset: 0;
   z-index: -2;
-  background: var(--rim, var(--line2));
-  transition: background-color 0.15s;
+  background: radial-gradient(circle 170px at var(--mx) var(--my), rgb(214 194 255 / var(--lit)), transparent), var(--rim, linear-gradient(#5a4d82, #322b4c 34%, #2b2541));
+  transition: --lit 0.35s;
+}
+@media (hover: hover) {
+  :is(.px, .card, .btn-ghost, .chip):hover::before {
+    --lit: 0.85;
+  }
 }
 .px::after,
 .card::after,
@@ -74,17 +99,17 @@
 .hdr-ver::after {
   inset: 1px;
   z-index: -1;
-  background: var(--tex, none) 0 0 / 96px 96px, var(--fill, var(--card));
+  background: var(--tex, none) 0 0 / 96px 96px, var(--fill, linear-gradient(#1a162b, #110f1c));
   image-rendering: pixelated;
 }
 /* приподнятая панель — светлее и с более заметной рамкой */
 .px-raised {
-  --fill: var(--surf2);
-  --rim: #3d3c45;
+  --fill: linear-gradient(#251f3c, #191529);
+  --rim: linear-gradient(#7666a6, #433963);
 }
 .px-well {
-  --fill: var(--well);
-  --rim: var(--line);
+  --fill: linear-gradient(#0a0813, #100d1c);
+  --rim: linear-gradient(#292340, #40375f);
 }
 /* рамка светлеет под курсором */
 .hov:hover,
@@ -126,6 +151,7 @@
   width: 6px;
   height: 6px;
   background: var(--a);
+  box-shadow: 0 0 8px #a585ff;
 }
 
 /* ───────── чип ───────── */
@@ -157,6 +183,9 @@
     mz-in 0.42s linear both,
     rv-rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
   animation-delay: var(--rv-delay, 0s);
+}
+.rv[data-in='done'] {
+  animation: none;
 }
 @keyframes mz-in {
   0% {
@@ -389,23 +418,6 @@
   }
 }
 
-/* лёгкий отклик на наведение — сдвиг на пару пикселей, ступенькой */
-.cl-phones button,
-.rivals-col a {
-  transition: transform 0.16s steps(2), border-color 0.15s, background-color 0.15s;
-}
-.cl-phones button:hover {
-  transform: translateY(-2px);
-}
-.rt-row,
-.rivals-col a {
-  transition: transform 0.16s steps(2), border-color 0.15s, background-color 0.15s;
-}
-.rt-row:hover,
-.rivals-col a:hover {
-  transform: translateX(4px);
-}
-
 /* текст прямо на звёздном фоне — почти белый, чтобы читался.
    Основной текст — как заголовки, мелкие подписи — чуть темнее */
 .lead,
@@ -424,17 +436,6 @@
 }
 .ftr a {
   color: var(--ink);
-}
-
-/* звёздное небо за всем сайтом */
-.stars {
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  image-rendering: pixelated; /* холст в css-пикселях: на ретине квадраты увеличиваются чётко */
 }
 
 @media (prefers-reduced-motion: reduce) {
