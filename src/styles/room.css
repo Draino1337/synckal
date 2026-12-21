@@ -1126,6 +1126,8 @@ button.q-thumb:focus-visible svg {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
+  overflow: clip; /* спрятанный чат увеличен (feed.css): без обрезки страница становилась бы выше окна */
+  overflow-clip-margin: 15px;
 }
 .feed-body {
   grid-area: 1 / 1;

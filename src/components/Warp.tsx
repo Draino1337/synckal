@@ -52,35 +52,49 @@ function planet(ringed: boolean) {
 export function Warp({ tab }: { tab: 'chat' | 'queue' }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const shown = useRef(tab);
+  // идущий прыжок: передумал на полпути — те же звёзды летят обратно с того же места
+  const flight = useRef<{ t: number; stars: Star[]; ball: HTMLCanvasElement; side: number } | null>(null);
 
   useEffect(() => {
     if (shown.current === tab) return;
     shown.current = tab;
     const cv = ref.current!;
     const feed = cv.closest<HTMLElement>('.feed')!;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ahead = tab === 'queue';
-    const w = (cv.width = Math.ceil(cv.clientWidth / PX));
-    const h = (cv.height = Math.ceil(cv.clientHeight / PX));
     const g = cv.getContext('2d')!;
+    let frame = 0;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      g.clearRect(0, 0, cv.width, cv.height);
+      flight.current = null;
+      delete feed.dataset.warp;
+    };
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return stop();
+    const back = flight.current;
+    if (!back) {
+      cv.width = Math.ceil(cv.clientWidth / PX);
+      cv.height = Math.ceil(cv.clientHeight / PX);
+    }
+    const w = cv.width;
+    const h = cv.height;
     const cx = w / 2;
     const cy = h * 0.46;
     const far = Math.hypot(w, h) / 2;
-    const stars: Star[] = Array.from({ length: Math.round(90 + (w * h) / 420) }, () => ({
+    const stars: Star[] = back?.stars ?? Array.from({ length: Math.round(90 + (w * h) / 420) }, () => ({
       a: Math.random() * Math.PI * 2,
       r: 0.03 + Math.random() ** 1.5 * 0.75,
       v: 1.5 + Math.random() * 3.5,
       c: TINTS[(Math.random() ** 1.6 * TINTS.length) | 0],
     }));
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const ball = planet(ahead);
+    const side = back?.side ?? (Math.random() < 0.5 ? -1 : 1);
+    const ball = back?.ball ?? planet(ahead);
+    const now = (flight.current = { t: back ? 1 - back.t : 0, stars, ball, side });
     g.imageSmoothingEnabled = false;
-    const start = performance.now();
-    let frame = 0;
+    const start = performance.now() - now.t * MS;
     feed.dataset.warp = tab;
 
-    const draw = (now: number) => {
-      const t = Math.min(1, Math.max(0, (now - start) / MS));
+    const draw = (time: number) => {
+      const t = (now.t = Math.min(1, Math.max(0, (time - start) / MS)));
       if (t >= 1) return stop();
       frame = requestAnimationFrame(draw);
       const k = ahead ? t : 1 - t; // обратный прыжок — та же плёнка назад
@@ -126,13 +140,8 @@ export function Warp({ tab }: { tab: 'chat' | 'queue' }) {
       g.drawImage(ball, cx + side * fly * w * 0.92 - size / 2, cy - fly * h * 0.26 - size / 2, size, size);
       g.globalAlpha = 1;
     };
-    const stop = () => {
-      cancelAnimationFrame(frame);
-      g.clearRect(0, 0, w, h);
-      delete feed.dataset.warp;
-    };
     frame = requestAnimationFrame(draw);
-    return stop;
+    return () => cancelAnimationFrame(frame);
   }, [tab]);
 
   return <canvas ref={ref} className="feed-warp" aria-hidden="true" />;

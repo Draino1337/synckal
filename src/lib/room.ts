@@ -22,6 +22,7 @@ export interface QueueItem {
   title: string;
   author: string;
   by: string;
+  who?: string; // User.who добавившего; в очередях, сохранённых до 1.22.1, его нет
   color?: string; // цвет добавившего; в очередях, сохранённых до этого поля, его нет
   start: number;
 }

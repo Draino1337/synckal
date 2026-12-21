@@ -222,13 +222,13 @@ export async function createServer({
   ttl = ROOM_TTL,
   dist = DIST,
   lookup = catalog(),
+  createLimit = limiter(10, 6000),
   recoveryKey = process.env.DATABASE_URL ? null : process.env.ROOM_RECOVERY_KEY,
 } = {}) {
   store ??= await openStore();
   const backup = recovery(recoveryKey);
   const stats = { reconnects: 0, maxBuffer: 0, dropped: 0, commands: 0, totalMs: 0 };
   const cachedLimit = limiter(310, 150);
-  const createLimit = limiter(10, 6000);
   const now = clock;
   /** @type {Map<string, Room>} */
   const rooms = new Map();
@@ -562,7 +562,7 @@ export async function createServer({
         if (stopping || rooms.get(room.id) !== room || !room.members.has(m.id) || room.banned.has(m.cid) || !room.canControl(m.cid))
           return 'Добавление отменено. Проверь подключение и права';
         if (room.queue.length >= QUEUE_MAX) return 'Очередь переполнена';
-        const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, color: m.color, start: parseStart(d.url) };
+        const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, who: m.who, color: m.color, start: parseStart(d.url) };
         if (d.mode === 'now' || !room.player.videoId) {
           room.playItem(item);
           room.say(`${m.name} включает «${item.title}»`, null, { play: { vid: item.videoId, title: item.title, by: m.name } });

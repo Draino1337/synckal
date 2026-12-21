@@ -28,11 +28,20 @@ type View = 'me' | 'settings' | 'people' | { who: string; back?: boolean } | nul
 
 export function Room({ id, onPresence }: { id: string; onPresence: (present: boolean) => void }) {
   const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  // статус в браузере не хранится, поэтому остальным вкладкам сообщаем о нём сами
+  const moods = useRef<BroadcastChannel | null>(null);
+  useEffect(() => {
+    const channel = new BroadcastChannel('synckal:status');
+    channel.onmessage = (e) => setProfile((p) => p && { ...p, status: String(e.data) });
+    moods.current = channel;
+    return () => channel.close();
+  }, []);
   const change = useCallback((patch: Partial<Profile>) => {
     saveProfile(patch);
+    if (patch.status !== undefined) moods.current?.postMessage(patch.status);
     setProfile((p) => p && { ...p, ...patch });
   }, []);
-  // внешность сменили в другой вкладке — подхватываем, статус у каждой вкладки свой
+  // внешность сменили в другой вкладке — подхватываем
   useEffect(() => {
     const on = (e: StorageEvent) => {
       if (/^synckal:(name|avatar|color)$/.test(e.key ?? '')) setProfile((p) => p && { ...p, ...loadProfile(), status: p.status });
@@ -67,7 +76,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
   useEffect(() => {
     if (given && profile && !profile.color) change({ color: given });
   }, [given, profile, change]);
-  // статус, поставленный в другой вкладке, виден и здесь — чтобы его можно было убрать
+  // вкладку открыли, когда статус уже стоял, — берём его у сервера; дальше вкладки сообщают о нём друг другу
   const mood = me?.status;
   const adopted = useRef(false);
   useEffect(() => {
@@ -308,7 +317,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
               />
             </div>
             <div className="feed-body" inert={tab !== 'queue'}>
-              <Queue queue={room.queue} player={room.player} users={room.users} me={profile.name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
+              <Queue queue={room.queue} player={room.player} users={room.users} me={me?.who} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
             </div>
             <Warp tab={tab} />
             </div>

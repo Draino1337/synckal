@@ -1,5 +1,7 @@
 import { createServer } from '../server/index.mjs';
+import { limiter } from '../server/limit.mjs';
 const { server } = await createServer({
+  createLimit: limiter(1000, 1), // весь набор создаёт комнат больше, чем разрешено одному адресу
   store: { load: async () => [], put() {} },
   metadata: async (title) => ({ title, author: '' }),
   lookup: async (params) => [200, { items: [{ id: params.has('q') ? 'sssssssssss' : 'ppppppppppp', title: 'Результат', author: 'Канал' }] }],

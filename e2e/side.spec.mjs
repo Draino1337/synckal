@@ -76,7 +76,7 @@ test('кубик: сначала ники героя, потом случайн�
 test('ники на диване видны целиком, герои не заслоняют друг друга', async ({ browser }) => {
   const page = await enter(browser, 'ТехноКнязь');
   const guests = [];
-  for (const nick of ['Джонни Сильверхенд', 'Повелитель Праха', 'Старый Брон', 'Ви', 'Абвгдежзиклмнопрстуфхцчш'])
+  for (const nick of ['Джонни Сильверхенд', 'Повелитель Праха', 'Старый Брон', 'Ви', 'Непобедимый ТехноКнязь!!'])
     guests.push(await enter(browser, nick, page.url()));
   await expect(page.locator('.couch-count')).toHaveText('На диване · 6');
   for (const [width, height] of [[1366, 768], [1100, 700], [1920, 1080], [390, 844], [320, 640]]) {
@@ -109,10 +109,18 @@ test('прыжок между чатом и очередью: вкладка р�
   // передумал на полпути — разворачиваемся
   await page.getByRole('tab', { name: 'Чат' }).click();
   await expect(feed).toHaveAttribute('data-warp', 'chat');
+  // космос не гаснет в миг разворота
+  const cover = await page.locator('.feed-warp').evaluate((cv) => cv.getContext('2d').getImageData(4, 4, 1, 1).data[3]);
+  expect(cover).toBeGreaterThan(0);
   await page.getByLabel('Сообщение в чат').fill('привет');
   await expect(feed).not.toHaveAttribute('data-warp');
   const lit = await page.locator('.feed-warp').evaluate((cv) => cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data.some(Boolean));
   expect(lit).toBe(false);
+  await page.getByRole('tab', { name: /Очередь/ }).click();
+  await expect(feed).not.toHaveAttribute('data-warp');
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0);
+  await page.getByRole('tab', { name: 'Чат' }).click();
+  await expect(feed).not.toHaveAttribute('data-warp');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.getByRole('tab', { name: /Очередь/ }).click();
   await expect(page.locator('.q')).toBeVisible();
@@ -122,6 +130,15 @@ test('прыжок между чатом и очередью: вкладка р�
 
 test('внешность из одной вкладки не откатывается из другой', async ({ browser }) => {
   const context = await browser.newContext();
+  await context.addInitScript(() => {
+    window.sockets = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        window.sockets.push(this);
+      }
+    };
+  });
   const one = await enter(context, 'Анна');
   const two = await context.newPage();
   await two.route('https://**', (route) => route.abort());
@@ -135,6 +152,16 @@ test('внешность из одной вкладки не откатывае�
   await expect(one.locator('.seat.is-me .seat-mood')).toHaveText('☕');
   await expect(one.getByRole('radio', { name: /Робот$/ })).toBeChecked();
   expect(await one.evaluate(() => localStorage.getItem('synckal:avatar'))).toBe('robot');
+  // статус из второй вкладки виден в первой, не пропадает при обрыве связи и убирается откуда угодно
+  const mood = one.getByLabel('Статус', { exact: true });
+  await expect(mood).toHaveValue('☕ за чаем');
+  await one.evaluate(() => window.sockets.at(-1).close());
+  await expect(one.locator('.room-warn')).toBeVisible();
+  await expect(one.locator('.room-warn')).toHaveCount(0);
+  await expect(two.locator('.seat.is-me .seat-mood')).toHaveText('☕');
+  await one.getByRole('button', { name: 'Убрать статус' }).click();
+  await expect(two.getByLabel('Статус', { exact: true })).toHaveValue('');
+  await expect(two.locator('.seat.is-me .seat-mood')).toHaveCount(0);
   await context.close();
 });
 

@@ -1,11 +1,20 @@
 let audio: AudioContext | null = null;
+let due = false;
 
 /** Две тихие ноты, как в приставке: пришло сообщение. */
 export function chime() {
   try {
     audio ??= new AudioContext();
-    // до первого нажатия на страницу браузер звук не даёт
-    if (audio.state === 'suspended') audio.resume();
+    // До первого нажатия на страницу браузер звук не даёт. Ноты впрок не ставим: иначе они прозвучали бы все разом
+    if (audio.state !== 'running') {
+      due = true;
+      audio.resume().then(() => {
+        if (!due) return;
+        due = false;
+        chime();
+      });
+      return;
+    }
     [660, 990].forEach((hz, i) => {
       const at = audio!.currentTime + i * 0.075;
       const tone = audio!.createOscillator();

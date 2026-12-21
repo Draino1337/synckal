@@ -22,6 +22,12 @@
 .seat-say {
   clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
 }
+/* обводку снаружи такие углы срезают — рисуем внутри */
+:is(.people, .acts, .mood-picks) button:focus-visible,
+.seat-more:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+}
 /* плитка с героем: фон — тёмный оттенок цвета участника */
 .ava {
   display: grid;
@@ -880,6 +886,19 @@ html:has(.sheet:modal) {
   margin: 0;
 }
 
+@media (max-width: 350px) {
+  .cast {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .cast label:has(.is-pic) + .cast-own {
+    grid-column: span 4;
+  }
+  .me-main .btn-sm {
+    padding: 0 6px;
+    font-size: 12px;
+  }
+}
+
 /* ───────── первый вход ───────── */
 .welcome {
   gap: 16px;
@@ -888,7 +907,7 @@ html:has(.sheet:modal) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 18px;
+  gap: clamp(4px, 3vw, 18px);
 }
 .welcome-cast figure {
   display: grid;

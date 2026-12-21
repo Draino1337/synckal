@@ -72,7 +72,7 @@ interface Props {
   queue: QueueItem[];
   player: PlayerState;
   users: User[];
-  me: string; // мой ник — свои видео подписаны «ты»
+  me?: string; // мой User.who — свои видео подписаны «ты»
   dur: number; // длина текущего видео из плеера, 0 — пока неизвестна
   serverNow: () => number;
   canControl: boolean;
@@ -132,7 +132,7 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
         <span className="q-label">далее</span>
         <ol className="q-list" onDragLeave={() => setOver(null)}>
           {queue.map((it, i) => {
-            const by = users.find((u) => u.name === it.by);
+            const by = it.who ? users.find((u) => u.who === it.who) : undefined;
             return (
             <li
               key={it.id}
@@ -175,7 +175,7 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
                 </span>
                 <small>
                   {by ? <Avatar {...by} size={16} /> : <i className="q-by" style={{ background: it.color }} aria-hidden="true" />}
-                  {it.by === me ? 'ты' : it.by}
+                  {it.who && it.who === me ? 'ты' : by?.name ?? it.by}
                 </small>
               </div>
               {canControl && (

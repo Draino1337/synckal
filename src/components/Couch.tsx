@@ -148,7 +148,7 @@ function paintRoom(cv: HTMLCanvasElement, { w, lamp, x, seat }: Layout, seats: n
 /* ник целиком, в одну или две строки: подбираем самый крупный размер, при котором он помещается */
 const SIZES = [11.5, 10.5, 9.5, 8.5, 7.8];
 let ruler: CanvasRenderingContext2D | null = null;
-function fitName(name: string, width: number) {
+function fitName(name: string, width: number): CSSProperties {
   ruler ??= document.createElement('canvas').getContext('2d')!;
   const lines = (size: number, split: boolean) => {
     ruler!.font = `600 ${size}px "Inter Variable", sans-serif`;
@@ -170,7 +170,9 @@ function fitName(name: string, width: number) {
     return count;
   };
   // сначала пробуем не рвать слова; длинное слово целиком мельче 8 px уже не прочитать — тогда переносим
-  return SIZES.find((size) => lines(size, false) <= 2) ?? SIZES.find((size) => lines(size, true) <= 2) ?? SIZES[SIZES.length - 1];
+  const fontSize = SIZES.find((size) => lines(size, false) <= 2) ?? SIZES.find((size) => lines(size, true) <= 2);
+  // два длинных слова: сплошным текстом в три строки, без пустых хвостов
+  return fontSize ? { fontSize } : { fontSize: SIZES[SIZES.length - 1], wordBreak: 'break-all' };
 }
 
 /** первый смайлик в тексте */
@@ -211,7 +213,7 @@ function Sitter({ user, me, left, width, last, says, hint, onOpen }: {
       </span>
       {mood && !says && <span className="seat-mood">{mood}</span>}
       {(says || hint) && <span className={says ? 'seat-say' : 'seat-say is-hint'}>{says ?? 'Это ты! Нажми'}</span>}
-      <span className="seat-name" style={{ fontSize: fitName(user.name, width - 6 - (user.role === 'mod' ? 13 : 0)) }}>
+      <span className="seat-name" style={fitName(user.name, width - 6 - (user.role === 'mod' ? 13 : 0))}>
         {user.role === 'mod' && <Icon name="star" size={10} />}
         <span>{user.name}</span>
       </span>
