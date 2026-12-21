@@ -5,4 +5,4 @@ const { server } = await createServer({
   lookup: async (params) => [200, { items: [{ id: params.has('q') ? 'sssssssssss' : 'ppppppppppp', title: 'Результат', author: 'Канал' }] }],
   info: async () => ({ sponsor: [], chapters: [], storyboard: null, likes: null, dislikes: null, views: null }),
 });
-server.listen(39561, '127.0.0.1');
+server.listen(process.env.E2E_PORT || 39561, '127.0.0.1');

@@ -17,13 +17,26 @@ const DIST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist
 const ROOM_TTL = 10 * 60_000; // пустая комната живёт 10 минут
 const CHAT_KEEP = 150;
 const QUEUE_MAX = 300;
-const COLORS = ['#b8a7f0', '#e0b64a', '#6fd8f2', '#3fb950', '#f27aa6', '#f2994a', '#9fe870', '#7aa2f7', '#e879f9', '#f24d5c'];
+const RENAME_MS = 3000;
+// палитра и персонажи — общие с клиентом (src/lib/profile.ts)
+const { colors: COLORS, avatars: AVATARS } = JSON.parse(fs.readFileSync(new URL('./profile.json', import.meta.url), 'utf8'));
+// своя картинка: 16 цветов по 3 знака и 32×32 точки по 4 бита в base64 — ничего, кроме точек, внутрь не положить
+const PICTURE = /^px:[0-9a-f]{48}:[A-Za-z0-9+/]{683}=$/;
 
 const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
 // не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем
 const clip = (s, n) => (typeof s === 'string' ? s : '').trim().slice(0, n);
 const num = (v, def) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
+const preset = (avatar) => (Object.hasOwn(AVATARS, avatar ?? '') ? avatar : undefined);
+/** Внешность из сообщения клиента: только известные персонажи и цвета, остальное отбрасываем. */
+function look(d) {
+  const out = {};
+  if (typeof d.avatar === 'string' && (preset(d.avatar) || PICTURE.test(d.avatar))) out.avatar = d.avatar;
+  if (COLORS.includes(d.color)) out.color = d.color;
+  if (typeof d.status === 'string') out.status = clip(d.status, 40);
+  return out;
+}
 /** Достаёт id видео из любой формы ссылки YouTube или голого id. */
 export function parseVideoId(input) {
   if (typeof input !== 'string') return null;
@@ -252,6 +265,7 @@ export async function createServer({
   // shortcut: адрес берём целиком, меняя адреса внутри своего IPv6 /64 лимит обходят; сужать до /64, если начнут
   const addLimit = limiter(15, 2000);
   const infoLimit = limiter(20, 3000);
+  const profileLimit = limiter(20, 700); // каждая смена внешности рассылается всей комнате
   // на Render перед нами Cloudflare: настоящий адрес в заголовке. Без него заголовок подделывается — не верим
   const clientIp = (req) => (process.env.RENDER_EXTERNAL_URL && req.headers['cf-connecting-ip']) || req.socket.remoteAddress;
 
@@ -279,6 +293,7 @@ export async function createServer({
       this.mods = new Set(); // cid модераторов
       this.banned = new Set(); // cid выгнанных: обратно не пускаем
       this.joinOrder = new Map(); // cid → когда впервые зашёл (для передачи короны)
+      this.added = new Map(); // cid → сколько видео добавил, для карточки участника
       // listed — видна в списке на главной; рекламные вставки (SponsorBlock) пропускаются всегда
       this.settings = { open: true, listed: true, title: '' };
       this.sponsor = null; // { item, segs, detected? } — вставки текущего видео, segs = null, пока грузятся
@@ -288,7 +303,7 @@ export async function createServer({
       this.chat = [];
       this.leaving = new Map(); // cid → таймер строки «выходит»
       this.emptySince = now();
-      this.colorIdx = 0;
+      this.renames = new Map(); // cid → { from, timer }: новый ник объявляем, когда человек на нём остановился
     }
 
     /** ведущий среди подключённых: настоящий, если он тут, иначе самый давний участник */
@@ -309,6 +324,13 @@ export async function createServer({
       if (cid === this.leader()) return 'leader';
       if (this.mods.has(cid)) return 'mod';
       return 'user';
+    }
+    /** цвет тому, кто ещё не выбрал свой: случайный из тех, которых в комнате нет */
+    freeColor() {
+      const used = new Set([...this.members.values()].map((m) => m.color));
+      const free = COLORS.filter((c) => !used.has(c));
+      const from = free.length ? free : COLORS;
+      return from[crypto.randomInt(from.length)];
     }
     canControl(cid) {
       return this.settings.open || this.role(cid) !== 'user';
@@ -357,8 +379,13 @@ export async function createServer({
           byCid.set(m.cid, {
             id: m.id,
             ids: [m.id],
+            who: m.who,
             name: m.name,
             color: m.color,
+            avatar: m.avatar,
+            status: m.status || undefined,
+            since: this.joinOrder.get(m.cid),
+            added: this.added.get(m.cid) ?? 0,
             role: m.cid === leader ? 'leader' : this.mods.has(m.cid) ? 'mod' : 'user',
             ...(m.cid === this.creatorCid ? { creator: true } : {}),
           });
@@ -427,16 +454,17 @@ export async function createServer({
         Math.max(0, ((seg[0] - pos) / p.rate) * 1000),
       );
     }
-    /** play — что включили: клиент рисует карточку с обложкой; add — что добавили в очередь: клиент склеивает
-      подряд идущие добавления одного человека в одну строку. Старые клиенты покажут text */
-    say(text, from, play, add) {
+    /** extra.play — что включили: клиент рисует карточку с обложкой; extra.add — что добавили в очередь: клиент
+      склеивает подряд идущие добавления одного человека в одну строку; extra.visit — кто зашёл или вышел.
+      Старые клиенты покажут text */
+    say(text, from, extra) {
       const msg = {
         id: uid(10),
         ts: now(),
         text,
-        ...(from ? { uid: from.id, name: from.name, color: from.color } : { sys: true }),
-        ...(play && { play }),
-        ...(add && { add }),
+        // свою картинку в каждое сообщение не кладём: клиент берёт её из списка участников
+        ...(from ? { uid: from.id, who: from.who, name: from.name, color: from.color, avatar: preset(from.avatar) } : { sys: true }),
+        ...extra,
       };
       this.chat.push(msg);
       if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
@@ -444,7 +472,7 @@ export async function createServer({
     }
   }
 
-  /** @typedef {{ id: string, cid: string, name: string, color: string, ws: import('ws').WebSocket, room: Room, ip: string }} Member */
+  /** @typedef {{ id: string, who: string, cid: string, name: string, color: string, avatar?: string, status?: string, ws: import('ws').WebSocket, room: Room, ip: string }} Member */
 
   function snapshot(id) {
     if (disbanded.has(id)) return { id, disbandedAt: disbanded.get(id) };
@@ -458,6 +486,7 @@ export async function createServer({
       banned: [...r.banned],
       mods: [...r.mods],
       joinOrder: [...r.joinOrder],
+      added: [...r.added],
       settings: { ...r.settings },
       queue: [...r.queue],
       receipts: [...r.receipts],
@@ -467,11 +496,12 @@ export async function createServer({
   }
   const db = writer(store, snapshot);
   function restore(data) {
-    const { id, banned, mods, joinOrder, receipts, ...state } = data;
+    const { id, banned, mods, joinOrder, added, receipts, ...state } = data;
     const room = Object.assign(new Room(id), state, {
       banned: new Set(banned),
       mods: new Set(mods),
       joinOrder: new Map(joinOrder),
+      added: new Map(added),
       receipts: new Set(receipts),
       restoring: true,
     });
@@ -535,17 +565,17 @@ export async function createServer({
         const item = { id: uid(10), videoId, title: meta.title, author: meta.author, by: m.name, color: m.color, start: parseStart(d.url) };
         if (d.mode === 'now' || !room.player.videoId) {
           room.playItem(item);
-          room.say(`${m.name} включает «${item.title}»`, null, { vid: item.videoId, title: item.title, by: m.name });
+          room.say(`${m.name} включает «${item.title}»`, null, { play: { vid: item.videoId, title: item.title, by: m.name } });
         } else {
           if (d.mode === 'next') room.queue.unshift(item);
           else room.queue.push(item);
           room.say(
             `${m.name} добавляет «${item.title}»${d.mode === 'next' ? ' следующим' : ''}`,
             null,
-            null,
-            d.mode === 'next' ? null : { uid: m.id, by: m.name, title: item.title },
+            d.mode === 'next' ? null : { add: { uid: m.id, by: m.name, title: item.title } },
           );
         }
+        room.added.set(m.cid, (room.added.get(m.cid) ?? 0) + 1);
         if (key) remember(room.receipts, key);
         room.sync();
       };
@@ -588,7 +618,7 @@ export async function createServer({
       if (i < 0) return;
       const [it] = room.queue.splice(i, 1);
       room.playItem(it);
-      room.say(`${m.name} включает «${it.title}»`, null, { vid: it.videoId, title: it.title, by: m.name });
+      room.say(`${m.name} включает «${it.title}»`, null, { play: { vid: it.videoId, title: it.title, by: m.name } });
       room.sync();
     },
     skip(room, m) {
@@ -655,14 +685,29 @@ export async function createServer({
       m.lastPet = now();
       room.broadcast({ t: 'pet', name: m.name, color: m.color });
     },
-    name(room, m, d) {
-      const name = clip(d.name, 24);
-      if (!name || name === m.name) return;
-      if (now() - (m.lastChat ?? 0) < 350) return; // тот же антифлуд, что у чата: смена ника пишет в чат
-      m.lastChat = now();
-      room.say(`${m.name} теперь ${name}`);
-      for (const x of room.members.values()) if (x.cid === m.cid) x.name = name;
+    // ник, персонаж, цвет и статус: в сообщении только то, что поменялось. Меняем во всех вкладках человека
+    profile(room, m, d) {
+      // отложенное раньше объединяем с новым: новое важнее, даже если это возврат к тому, что уже видят остальные
+      const next = { ...m.held, ...look(d) };
+      const name = clip(d.name, 24) || next.name;
+      if (name) next.name = name;
+      clearTimeout(m.later);
+      m.held = null;
+      const mine = [...room.members.values()].filter((x) => x.cid === m.cid);
+      if (!Object.keys(next).some((key) => mine.some((x) => next[key] !== (x[key] ?? '')))) return;
+      if (!profileLimit(m.cid, now())) {
+        // слишком часто — применим, когда человек остановится
+        m.held = next;
+        m.later = setTimeout(() => !stopping && room.members.has(m.id) && handlers.profile(room, m, {}), 1500);
+        return;
+      }
+      if (name && name !== m.name) rename(room, m);
+      for (const x of mine) Object.assign(x, next);
       room.sync();
+    },
+    // вкладки, открытые до 1.22, умеют менять только ник
+    name(room, m, d) {
+      handlers.profile(room, m, { name: d.name });
     },
     settings(room, m, d) {
       if (room.role(m.cid) !== 'leader') return deny(m);
@@ -757,6 +802,18 @@ export async function createServer({
   // сети, и после ответа сервера его плеер отскакивал бы назад. Не больше 5 с — на случай кривых часов
   // Поправка на время доставки команды плеера.
   const lag = (d) => (typeof d.at === 'number' && Number.isFinite(d.at) ? Math.min(5, Math.max(0, (now() - d.at) / 1000)) : 0);
+  /** Перебирая ники, человек пишет в чат одну строку, а не по строке на каждый. */
+  function rename(room, m) {
+    const was = room.renames.get(m.cid);
+    clearTimeout(was?.timer);
+    const from = was?.from ?? m.name;
+    const timer = setTimeout(() => {
+      room.renames.delete(m.cid);
+      if (!stopping && rooms.get(room.id) === room && m.name !== from) room.say(`${from} теперь ${m.name}`);
+    }, RENAME_MS);
+    room.renames.set(m.cid, { from, timer });
+  }
+  const visitor = (m) => ({ who: m.who, name: m.name, color: m.color, avatar: preset(m.avatar) });
   const deny = (m) => m.room.send(m.ws, { t: 'error', text: 'Это может только ведущий или модератор' });
 
   // ───────── HTTP ─────────
@@ -858,7 +915,8 @@ export async function createServer({
       const list = [...rooms.values()]
         .filter((r) => r.settings.listed && r.members.size > 0)
         .map((r) => {
-          const users = r.snapshot().users.map((u) => ({ name: u.name, color: u.color, role: u.role }));
+          // свои картинки остаются внутри комнаты: на главную идут только готовые персонажи
+          const users = r.snapshot().users.map((u) => ({ name: u.name, color: u.color, role: u.role, avatar: preset(u.avatar) }));
           return {
             id: r.id,
             title: r.settings.title,
@@ -975,16 +1033,25 @@ export async function createServer({
         if (!fresh) stats.reconnects++;
         if (cid === room.leaderCid || cid === room.creatorCid) room.restoring = false;
         const sameCid = [...room.members.values()].find((x) => x.cid === cid);
+        const { color, ...looks } = look(d);
+        const name = clip(d.name, 24);
         me = {
           id: uid(10),
+          // видимый всем постоянный id: переживает переподключение, а сам cid по нему не узнать
+          who: crypto.createHash('sha256').update(room.id + ':' + cid).digest('base64url').slice(0, 12),
           legacy: d.protocol !== 2,
           cid,
-          name: clip(d.name, 24) || 'Гость',
-          color: sameCid?.color ?? COLORS[room.colorIdx++ % COLORS.length],
+          name: name || sameCid?.name || 'Гость',
+          avatar: looks.avatar ?? sameCid?.avatar,
+          status: looks.status ?? sameCid?.status,
+          color: color ?? sameCid?.color ?? room.freeColor(),
           ws,
           room,
           ip,
         };
+        // другие вкладки человека (или ещё не закрытое старое соединение) получают ту же внешность
+        for (const x of room.members.values())
+          if (x.cid === cid) Object.assign(x, { name: me.name, avatar: me.avatar, status: me.status, color: me.color });
         room.members.set(me.id, me);
         room.emptySince = 0;
         room.send(ws, { t: 'welcome', you: me.id, room: room.snapshot(), chat: room.chat, now: now() });
@@ -992,7 +1059,7 @@ export async function createServer({
         if (back) {
           clearTimeout(back); // перезагрузил страницу — ни «выходит», ни «заходит»
           room.leaving.delete(cid);
-        } else if (!sameCid) room.say(`${me.name} заходит в комнату`);
+        } else if (!sameCid) room.say(`${me.name} заходит в комнату`, null, { visit: visitor(me) });
         room.sync();
         return;
       }
@@ -1026,9 +1093,10 @@ export async function createServer({
       if (!stillHere && !room.leaving.has(me.cid) && !room.banned.has(me.cid)) {
         // выгнанного уже проводили «выгоняет»
         const { cid, name } = me;
+        const visit = { ...visitor(me), out: true };
         room.leaving.set(
           cid,
-          setTimeout(() => room.leaving.delete(cid) && rooms.get(room.id) === room && room.say(`${name} выходит`), 5000),
+          setTimeout(() => room.leaving.delete(cid) && rooms.get(room.id) === room && room.say(`${name} выходит`, null, { visit }), 5000),
         );
       }
       if (room.members.size === 0) {
@@ -1055,6 +1123,7 @@ export async function createServer({
     cachedLimit.sweep();
     addLimit.sweep();
     infoLimit.sweep();
+    profileLimit.sweep(now());
     for (const [id, t] of disbanded)
       if (now() - t >= DISBAND_TTL) {
         disbanded.delete(id);
@@ -1085,6 +1154,7 @@ export async function createServer({
     for (const room of rooms.values()) {
       clearTimeout(room.sbTimer);
       for (const timer of room.leaving.values()) clearTimeout(timer);
+      for (const { timer } of room.renames.values()) clearTimeout(timer);
       if (room.members.size) db.save(room.id);
     }
     await new Promise((resolve) => server.close(resolve));

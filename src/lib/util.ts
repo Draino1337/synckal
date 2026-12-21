@@ -87,7 +87,10 @@ const NAMES = [
   'Херобрин', 'Алекс', 'Блинки', 'Пинки', 'Инки', 'Клайд',
   'Сидорович', 'Бармен', 'Лебедев', 'Призрак', 'Артём', 'Хан', 'Мельник', 'Майор Нечаев', 'Индржих', 'Сандро',
 ];
-export const randomName = () => NAMES[(Math.random() * NAMES.length) | 0];
+export const randomName = (not?: string) => {
+  const names = NAMES.filter((n) => n !== not);
+  return names[(Math.random() * names.length) | 0];
+};
 
 export const thumb = (id: string) => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
 

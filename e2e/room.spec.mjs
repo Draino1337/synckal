@@ -349,6 +349,7 @@ test('создание, вход по приглашению и роспуск �
   await guest.goBack();
   await expect(guest.locator('.room-arrival[data-mode="join"]')).toBeVisible();
   await expect(guest.locator('.room')).toBeVisible();
+  await page.getByLabel('Настройки комнаты').click();
   await page.getByText('Распустить комнату').click();
   await page.getByText('Точно? Все выйдут').click();
   for (const client of [page, guest]) {

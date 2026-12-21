@@ -6,6 +6,7 @@ import './styles/pixel.css';
 import './styles/home.css';
 import './styles/room.css';
 import './styles/feed.css';
+import './styles/side.css';
 import { initPixel } from './lib/pixel.ts';
 import App from './App.tsx';
 

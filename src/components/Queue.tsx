@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { expectedPos, type Submit, type PlayerState, type QueueItem, type User } from '../lib/room.ts';
 import { findYoutube, fmtTime, thumb } from '../lib/util.ts';
+import { Avatar } from './Avatar.tsx';
 import { Icon } from './Icon.tsx';
 
 interface AddProps {
@@ -130,7 +131,9 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
         <>
         <span className="q-label">далее</span>
         <ol className="q-list" onDragLeave={() => setOver(null)}>
-          {queue.map((it, i) => (
+          {queue.map((it, i) => {
+            const by = users.find((u) => u.name === it.by);
+            return (
             <li
               key={it.id}
               className={'q-item' + (drag === it.id ? ' is-drag' : '') + (over === i && drag !== it.id ? ' is-over' : '')}
@@ -171,7 +174,7 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
                   {it.title}
                 </span>
                 <small>
-                  <i className="q-by" style={{ background: it.color ?? users.find((u) => u.name === it.by)?.color }} aria-hidden="true" />
+                  {by ? <Avatar {...by} size={16} /> : <i className="q-by" style={{ background: it.color }} aria-hidden="true" />}
                   {it.by === me ? 'ты' : it.by}
                 </small>
               </div>
@@ -188,7 +191,8 @@ export function Queue({ queue, player, users, me, dur, serverNow, canControl, se
                 </div>
               )}
             </li>
-          ))}
+            );
+          })}
         </ol>
         <div className="q-foot">
           <span>

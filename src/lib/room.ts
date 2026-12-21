@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Profile } from './profile.ts';
 import { clientId } from './util.ts';
 
 export type Role = 'leader' | 'mod' | 'user';
@@ -27,8 +28,13 @@ export interface QueueItem {
 export interface User {
   id: string;
   ids: string[]; // все вкладки этого человека
+  who: string; // постоянный id: не меняется при переподключении
   name: string;
   color: string;
+  avatar?: string; // нет у вкладок, открытых до появления героев
+  status?: string;
+  since: number; // когда впервые зашёл
+  added: number; // сколько видео добавил
   role: Role;
   creator?: boolean; // создал комнату — может её распустить
 }
@@ -45,8 +51,11 @@ export interface ChatMsg {
   text: string;
   sys?: boolean;
   uid?: string;
+  who?: string; // User.who автора
   name?: string;
   color?: string;
+  avatar?: string; // только готовый герой; своя картинка — в User
+  visit?: { who: string; name: string; color: string; avatar?: string; out?: boolean }; // зашёл или вышел
   play?: { vid: string; title: string; by: string }; // «включает» — карточка с обложкой
   add?: { uid: string; by: string; title: string }; // «добавляет в очередь» — подряд идущие склеиваются
 }
@@ -70,7 +79,7 @@ export function expectedPos(p: PlayerState, serverNow: number) {
  * Подключение к комнате: WebSocket с автопереподключением и сверкой часов.
  * offset — на сколько серверные часы впереди наших; serverNow() = Date.now() + offset.
  */
-export function useRoom(roomId: string, name: string | null) {
+export function useRoom(roomId: string, profile: Profile | null) {
   const [status, setStatus] = useState<Status>('connecting');
   const [room, setRoom] = useState<RoomState | null>(null);
   const [chat, setChat] = useState<ChatMsg[]>([]);
@@ -81,8 +90,9 @@ export function useRoom(roomId: string, name: string | null) {
   const pending = useRef(new Map<string, { send: (socket: WebSocket) => void; done: (error?: string) => void }>());
   const offset = useRef(0);
   const bestRtt = useRef(Infinity);
-  const nameRef = useRef(name);
-  nameRef.current = name;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
+  const sent = useRef(profile); // что о нас уже знает сервер
   const serverNow = useCallback(() => Date.now() + offset.current, []);
   const send = useCallback((msg: Record<string, unknown>) => {
     const s = ws.current;
@@ -117,16 +127,21 @@ export function useRoom(roomId: string, name: string | null) {
     request.send(sock);
   }), [status]);
 
-  const hasName = !!name;
+  const ready = !!profile;
   useEffect(() => {
-    if (!hasName) return;
+    if (!ready) return;
     let closed = false;
     let retry = 0;
     let timer = 0;
     let pinger = 0;
     let ticket: string | undefined;
     const mine = new Set<string>();
-    const joinMsg = () => JSON.stringify({ t: 'join', protocol: 2, room: roomId, name: nameRef.current, cid: clientId(), ticket });
+    let been = false; // уже были в комнате: теперь пустой статус значит «убрал», а не «в этой вкладке не ставил»
+    const joinMsg = () => {
+      sent.current = profileRef.current;
+      const { status: mood, ...looks } = profileRef.current!;
+      return JSON.stringify({ t: 'join', protocol: 2, room: roomId, ...looks, status: mood || (been ? '' : undefined), cid: clientId(), ticket });
+    };
 
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -178,6 +193,7 @@ export function useRoom(roomId: string, name: string | null) {
           }
           case 'welcome':
             retry = 0;
+            been = true;
             setYou(d.you);
             setRoom(d.room);
 
@@ -245,12 +261,19 @@ export function useRoom(roomId: string, name: string | null) {
       ws.current?.close();
       ws.current = null;
     };
-  }, [roomId, hasName, notify]);
+  }, [roomId, ready, notify]);
 
-  // смена ника без переподключения
+  // Смена профиля без переподключения; перебирая героев, шлём только того, на котором остановились.
+  // И только поменявшееся: иначе вторая вкладка со старой копией вернула бы прежнюю внешность
   useEffect(() => {
-    if (name && status === 'open') send({ t: 'name', name });
-  }, [name, status, send]);
+    if (!profile || status !== 'open') return;
+    const t = setTimeout(() => {
+      const fresh = Object.entries(profile).filter(([k, v]) => v !== sent.current?.[k as keyof Profile]);
+      sent.current = profile;
+      if (fresh.length) send({ t: 'profile', ...Object.fromEntries(fresh) });
+    }, 250);
+    return () => clearTimeout(t);
+  }, [profile, status, send]);
 
   return { status, room, chat, you, send, submit, serverNow, toast, notify, pet };
 }

@@ -1,0 +1,1062 @@
+/* ───────── правая колонка: диван, профиль, настройки ───────── */
+.side-in {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+}
+.room-side {
+  position: relative;
+}
+
+/* ступенчатые углы мелких плиток */
+.ava,
+.cast label,
+.mood-picks button,
+.people button,
+.acts button,
+.tgl,
+.sizes,
+.seat-more,
+.seat-say {
+  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
+}
+/* плитка с героем: фон — тёмный оттенок цвета участника */
+.ava {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  overflow: hidden;
+  background: linear-gradient(color-mix(in srgb, var(--ava) 46%, #17112a), color-mix(in srgb, var(--ava) 20%, #17112a));
+  color: #130e22;
+  font: 800 calc(var(--size) * 0.5) / 1 var(--mono);
+}
+.ava.is-letter {
+  background: linear-gradient(color-mix(in srgb, var(--ava) 82%, #fff), var(--ava) 55%, color-mix(in srgb, var(--ava) 82%, #000));
+}
+.ava img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* маленькая кнопка-значок */
+.tool {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #b9a9d7;
+  transition: color 0.15s, background-color 0.15s;
+}
+.tool:hover {
+  background: #b89cff22;
+  color: #fff;
+}
+.tool svg {
+  transition: transform 0.35s var(--spring);
+}
+.tool:hover svg {
+  transform: scale(1.15);
+}
+.tool.is-ok {
+  color: var(--good);
+}
+.q-field > .tool {
+  margin-right: -6px;
+}
+
+/* ───────── диван ───────── */
+.couch {
+  flex: none;
+  padding: 12px 1px 1px;
+  --rim: linear-gradient(#8a70c4, #54437a 40%, #3c3058);
+  --tex: none;
+}
+.couch-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px 12px 15px;
+}
+.couch-head > div {
+  display: grid;
+  flex: 1;
+  justify-items: start;
+  gap: 7px;
+  min-width: 0;
+}
+.couch-head h2 {
+  overflow: hidden;
+  max-width: 100%;
+  color: #f7f2ff;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.couch-count {
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #c4b6e2;
+  letter-spacing: 0.08em;
+}
+.couch-count {
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .couch-invite {
+    width: 38px;
+    padding: 0;
+  }
+  .couch-invite .swap {
+    display: none;
+  }
+}
+.couch-count:hover {
+  color: #fff;
+}
+.couch-head .btn {
+  flex: none;
+  height: 36px;
+  font-size: 13.5px;
+}
+.couch-invite {
+  padding: 0 12px;
+}
+.couch-gear {
+  width: 38px;
+  padding: 0;
+}
+.couch-gear:hover svg {
+  transform: rotate(90deg) scale(1.1);
+}
+.couch-scene {
+  position: relative;
+}
+/* комната на всю ширину панели; нижние углы — ступенькой, как у самой панели */
+.couch-room {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #120d24;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+}
+.couch-room canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+/* отсвет экрана — цветами текущего ролика */
+.couch-room img {
+  position: absolute;
+  top: -30%;
+  left: -12%;
+  width: 74%;
+  height: 160%;
+  object-fit: cover;
+  filter: blur(24px) saturate(1.9) brightness(1.25);
+  opacity: 0.26;
+  mix-blend-mode: screen;
+  -webkit-mask-image: linear-gradient(90deg, #000 20%, transparent);
+  mask-image: linear-gradient(90deg, #000 20%, transparent);
+  transition: opacity 0.7s;
+}
+.couch-room.is-playing img {
+  opacity: 0.62;
+}
+
+.seat {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.seat:focus-visible {
+  outline-offset: -2px;
+}
+/* герой 24×24 в тех же точках, что и комната: 48 px, сидит на сиденье дивана */
+.seat-body {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  transform-origin: 50% 100%;
+}
+.seat-body img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+}
+.seat-body.is-pic img,
+.seat-letter {
+  inset: 3px;
+  width: 42px;
+  height: 42px;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ava) 60%, #17112a);
+}
+.seat-letter {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--ava);
+  color: #130e22;
+  font: 800 22px/1 var(--mono);
+}
+.seat-blink {
+  opacity: 0;
+}
+.seat-crown {
+  position: absolute;
+  left: 12px;
+  width: 24px;
+  height: 12px;
+}
+.seat-name {
+  position: absolute;
+  top: 109px;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 16px;
+  margin-inline: auto;
+  padding: 2px 3px;
+  background: #0d0919e0;
+  color: #e4dcf4;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  text-align: center;
+  transition: background-color 0.2s, color 0.2s;
+}
+.seat-name > span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow-wrap: anywhere;
+}
+.seat-name svg {
+  flex: none;
+  color: var(--a);
+}
+.seat.is-me .seat-name {
+  background: #4b3488;
+  color: #fff;
+}
+.seat:hover .seat-name {
+  background: #6a4fc0;
+  color: #fff;
+}
+.seat-mood {
+  position: absolute;
+  top: 30px;
+  left: calc(50% + 13px);
+  font-size: 15px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 0 #120d24) drop-shadow(0 0 3px #120d24);
+}
+/* облачко над головой */
+.seat-say {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 4px);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 26px;
+  padding: 0 7px;
+  background: #f6efff;
+  color: #2a1a55;
+  font: 800 12px/1 var(--mono);
+  white-space: nowrap;
+}
+.seat-say:not(.is-hint) {
+  font-size: 15px;
+}
+.seat.is-last .seat-say {
+  right: calc(50% + 4px);
+  left: auto;
+}
+.seat-say.is-hint {
+  z-index: 3;
+  top: 3px;
+  left: 6px;
+  background: var(--b);
+  color: #1f1503;
+  font: 700 12px/1 var(--font);
+}
+/* свободное место */
+.seat-free i {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -16px;
+  background: #1a1236a6;
+  color: #cdbcff;
+  outline: 2px dashed #a78bf0a6;
+  outline-offset: -2px;
+  font: 400 20px/1 var(--mono);
+  transition: transform 0.35s var(--spring), background-color 0.2s, color 0.2s;
+}
+.seat-free:hover i {
+  background: #6a4fc0;
+  color: #fff;
+  transform: translateY(-3px);
+}
+.seat-free .seat-name {
+  color: #b9abd8;
+}
+.seat-more {
+  top: 46px;
+  bottom: auto;
+  height: 40px;
+  background: #1a1236d9;
+  color: #e6dbff;
+  font: 800 15px/1 var(--mono);
+}
+.seat-more:hover {
+  background: #6a4fc0;
+}
+
+/* ───────── окно поверх колонки ───────── */
+.sheet.px {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  flex-direction: column;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 1px;
+  overflow: visible;
+  color: var(--ink);
+  --rim: linear-gradient(#a58be0, #5b4a86 34%, #45376a);
+  --tex: none;
+  --fill: radial-gradient(120% 220px at 50% 0, #33245f, transparent), #151126;
+}
+.sheet[open] {
+  display: flex;
+}
+/* узкое окно браузера: по центру, на телефоне — на весь экран; страница под ним не прокручивается */
+.sheet.px:modal {
+  position: fixed;
+  width: min(480px, 100%);
+  height: min(860px, 100%);
+  margin: auto;
+}
+html:has(.sheet:modal) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+.sheet::backdrop {
+  background: #07050fd9;
+}
+.sheet-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 52px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid #b89cff26;
+}
+.sheet-head > .tool:first-child {
+  margin-left: -8px;
+}
+.sheet-head h2 {
+  flex: 1;
+  color: #f7f2ff;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+.sheet-head .tool {
+  width: 34px;
+  height: 34px;
+}
+.sheet-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px 20px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line3) transparent;
+}
+.sheet-body > * {
+  min-width: 0;
+}
+.sheet fieldset,
+.welcome fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sheet legend,
+.welcome legend {
+  float: left; /* легенда как обычный элемент сетки */
+  padding: 0;
+}
+.sheet .label,
+.welcome .label {
+  color: #c4b6e2;
+  letter-spacing: 0.12em;
+}
+
+/* ───────── профиль ───────── */
+.me-hero {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+/* сцена героя: лучи и свет его цвета */
+.me-ava {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 116px;
+  height: 116px;
+  justify-self: center;
+  background:
+    radial-gradient(circle at 50% 46%, color-mix(in srgb, var(--ava) 62%, transparent), transparent 66%),
+    repeating-conic-gradient(from 8deg at 50% 50%, color-mix(in srgb, var(--ava) 22%, #1b1533) 0 15deg, #1b1533 0 30deg);
+  clip-path: polygon(0 8px, 4px 8px, 4px 4px, 8px 4px, 8px 0, calc(100% - 8px) 0, calc(100% - 8px) 4px, calc(100% - 4px) 4px, calc(100% - 4px) 8px, 100% 8px, 100% calc(100% - 8px), calc(100% - 4px) calc(100% - 8px), calc(100% - 4px) calc(100% - 4px), calc(100% - 8px) calc(100% - 4px), calc(100% - 8px) 100%, 8px 100%, 8px calc(100% - 4px), 4px calc(100% - 4px), 4px calc(100% - 8px), 0 calc(100% - 8px));
+}
+.me-ava .ava {
+  background: none;
+}
+.me-ava .ava.is-letter {
+  background: var(--ava);
+}
+.me-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 9px;
+  min-width: 0;
+}
+.me-main .field {
+  width: 100%;
+}
+.me-main .btn-sm {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.field input {
+  font-weight: 600;
+}
+.me-facts {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: #a99dc4;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.role {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 8px;
+  background: #b89cff24;
+  color: var(--a-ink);
+  font: 700 11.5px/1 var(--font);
+}
+.role.is-leader {
+  background: #e0b64a2b;
+  color: var(--b-ink);
+}
+
+.cast {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.cast legend,
+.swatches legend {
+  grid-column: 1 / -1;
+  margin-bottom: 4px;
+}
+.cast label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 56px;
+  background: #ffffff0a;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+/* сам переключатель прозрачный и лежит поверх плитки: работает и мышь, и стрелки */
+.cast input,
+.swatches input,
+.sizes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.cast img {
+  width: 48px;
+  height: 48px;
+  transition: transform 0.35s var(--spring);
+}
+.cast img.is-pic {
+  width: 40px;
+  height: 40px;
+}
+.cast label:hover {
+  background: #b89cff2e;
+}
+.cast label:hover img {
+  transform: translateY(-3px);
+}
+.cast label:has(:checked) {
+  background: linear-gradient(#8262d8, #4f3a92);
+  box-shadow: inset 0 0 0 2px #d9c8ff;
+}
+.cast label:has(:focus-visible),
+.sizes label:has(:focus-visible) {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+.cast .cast-own {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  height: 42px;
+  color: #d9ceef;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.cast label:has(.is-pic) + .cast-own {
+  grid-column: span 5;
+  height: 56px;
+}
+.cast .cast-own input {
+  font-size: 0; /* иначе у поля выбора файла свой курсор */
+}
+.cast-own svg {
+  color: var(--a);
+}
+
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 5px;
+}
+.swatches label {
+  position: relative;
+  height: 26px;
+  cursor: pointer;
+  transition: transform 0.35s var(--spring);
+}
+.swatches label:hover {
+  transform: translateY(-3px);
+}
+.swatches label:has(:checked) {
+  box-shadow: 0 0 0 2px #151126, 0 0 0 4px #f4edff;
+}
+.swatches label:has(:focus-visible) {
+  box-shadow: 0 0 0 2px #151126, 0 0 0 5px #fff;
+}
+
+.mood {
+  display: grid;
+  gap: 10px;
+}
+.mood-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mood-picks button {
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  background: #ffffff0d;
+  color: #d9ceef;
+  font-size: 13px;
+  transition: background-color 0.15s;
+}
+.mood-picks button:hover {
+  background: #b89cff2e;
+}
+.mood-picks [aria-pressed='true'] {
+  background: #6a4fc0;
+  color: #fff;
+}
+
+/* ───────── участники ───────── */
+.people {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+}
+.people button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px 7px 7px;
+  border: 0;
+  background: #ffffff08;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+.people button:hover {
+  background: #b89cff26;
+}
+.people button > span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.people b {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 650;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.people em {
+  color: #a99dc4;
+  font-style: normal;
+  font-weight: 400;
+}
+.people small {
+  overflow: hidden;
+  color: #a99dc4;
+  font-size: 12.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.people svg {
+  flex: none;
+  color: var(--a);
+}
+.people svg.is-lead {
+  color: var(--b);
+}
+.who {
+  display: grid;
+  justify-items: center;
+  gap: 9px;
+  padding-top: 6px;
+  text-align: center;
+}
+.who h3 {
+  max-width: 100%;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.who p {
+  max-width: 100%;
+  padding: 7px 12px;
+  background: #ffffff0d;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.who small {
+  color: #a99dc4;
+  font-size: 12.5px;
+}
+.acts {
+  display: grid;
+  gap: 4px;
+}
+.acts button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: #ffffff0a;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  transition: background-color 0.15s, color 0.15s;
+}
+.acts svg {
+  flex: none;
+  color: var(--a);
+}
+.acts button:hover {
+  background: #b89cff2e;
+}
+.acts .is-sure {
+  background: #e0b64a26;
+  color: var(--b-ink);
+}
+.acts .is-bad,
+.acts .is-bad svg {
+  color: #ff7b88;
+}
+.acts .is-bad:hover {
+  background: #f24d5c26;
+}
+.acts .is-bad.is-sure {
+  background: var(--bad);
+  color: #fff;
+}
+.acts .is-bad.is-sure svg {
+  color: #fff;
+}
+
+/* ───────── настройки ───────── */
+.opts {
+  display: grid;
+  gap: 4px;
+}
+.opts > .label {
+  margin-bottom: 8px;
+}
+.opts > .field {
+  margin-bottom: 4px;
+}
+.tgl,
+.sizes {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: #ffffff0a;
+  transition: background-color 0.15s;
+}
+.tgl {
+  cursor: pointer;
+}
+.tgl:hover {
+  background: #b89cff1f;
+}
+.tgl > svg,
+.sizes legend svg {
+  flex: none;
+  color: var(--a);
+}
+.tgl span {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+.tgl b,
+.sizes legend {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.tgl small {
+  color: #a99dc4;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.tgl input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tgl > i {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 20px;
+  background: #0b0815;
+  box-shadow: inset 0 0 0 1px var(--line3);
+  transition: background-color 0.2s;
+}
+.tgl > i::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  background: #9087a8;
+  transition: transform 0.3s var(--spring), background-color 0.15s;
+}
+.tgl input:checked + i {
+  background: #6a4fc0;
+  box-shadow: inset 0 0 0 1px #a78bf0;
+}
+.tgl input:checked + i::after {
+  background: #f4edff;
+  transform: translateX(18px);
+}
+.tgl input:focus-visible + i {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.sheet .sizes {
+  padding: 8px 12px;
+}
+.sizes legend {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+}
+.sizes label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  margin-left: -8px;
+  background: #0b0815;
+  color: #b9abd8;
+  font-weight: 650;
+}
+.sizes [data-size='s'] {
+  font-size: 12px;
+}
+.sizes [data-size='m'] {
+  font-size: 14.5px;
+}
+.sizes [data-size='l'] {
+  font-size: 18px;
+}
+.sizes label:hover {
+  color: #fff;
+}
+.sizes label:has(:checked) {
+  background: #6a4fc0;
+  color: #fff;
+}
+.opts-note {
+  color: #a99dc4;
+  font-size: 13px;
+}
+.sheet .btn-danger {
+  margin: 0;
+}
+
+/* ───────── первый вход ───────── */
+.welcome {
+  gap: 16px;
+}
+.welcome-cast {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.welcome-cast figure {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 132px;
+  margin: 0;
+}
+.welcome-cast figcaption {
+  color: #d9ceef;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.welcome-cast .tool {
+  width: 44px;
+  height: 44px;
+  margin-bottom: 26px;
+  background: #ffffff0d;
+}
+.welcome-cast .is-next svg {
+  rotate: 180deg;
+}
+
+/* ───────── герои в чате ───────── */
+.msg-who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.msg-who:disabled {
+  cursor: default;
+}
+.msg-who .ava {
+  transition: transform 0.35s var(--spring);
+}
+.msg-who:not(:disabled):hover .ava {
+  transform: translateY(-2px) scale(1.08);
+}
+.chat-me {
+  flex: none;
+  margin-left: -5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transition: transform 0.35s var(--spring);
+}
+.chat-me:hover {
+  transform: translateY(-2px) scale(1.06);
+}
+.msg .msg-text.is-big {
+  padding: 2px 0;
+  background: none;
+  font-size: 34px;
+  line-height: 1.15;
+}
+/* обратились ко мне по нику */
+.msg.is-ping:not(.is-me) .msg-text {
+  background: linear-gradient(115deg, #59441c, #37295a);
+  box-shadow: inset 3px 0 var(--b);
+}
+.msg-sys .ava {
+  display: inline-grid;
+  margin: -2px 6px 0 0;
+  vertical-align: middle;
+}
+.msg-sys.is-visit span::before {
+  content: none;
+}
+.q-meta small .ava {
+  display: inline-grid;
+  margin: -2px 6px 0 0;
+  vertical-align: middle;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* новый человек запрыгивает на диван, дальше все дышат и моргают вразнобой */
+  .seat-body {
+    animation: hop-in 0.7s var(--spring) both;
+    transition: translate 0.35s var(--spring);
+  }
+  .seat:hover .seat-body {
+    translate: 0 -5px;
+  }
+  .seat-body img {
+    animation: breathe 2.6s steps(1) infinite;
+  }
+  .seat-body .seat-blink {
+    animation: breathe 2.6s steps(1) infinite, eyes 4.7s steps(1) infinite;
+  }
+  .seat:nth-of-type(2n) img {
+    animation-delay: -1.1s;
+  }
+  .seat:nth-of-type(3n) img {
+    animation-delay: -1.9s;
+  }
+  .seat-say {
+    transform-origin: 8px 100%;
+    animation: pop 0.35s var(--spring) both;
+  }
+  .seat-say.is-hint {
+    animation: pop 0.35s 1.2s var(--spring) both, nudge 1.6s 1.6s ease-in-out infinite;
+  }
+  .couch-room.is-playing img {
+    animation: tv-light 5s steps(2) infinite;
+  }
+  .me-ava .ava {
+    transform-origin: 50% 100%;
+    animation: hop-in 0.55s var(--spring) both;
+  }
+  .sheet {
+    animation: sheet-in 0.42s var(--out) both;
+  }
+  .chat-emo.px {
+    transform-origin: 80% 100%;
+    animation: pop 0.3s var(--spring) both;
+  }
+}
+@keyframes hop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.8, 1.15);
+  }
+}
+@keyframes breathe {
+  50% {
+    transform: scaleY(0.94);
+  }
+}
+@keyframes eyes {
+  94% {
+    opacity: 1;
+  }
+  97% {
+    opacity: 0;
+  }
+}
+@keyframes nudge {
+  50% {
+    translate: 0 -4px;
+  }
+}
+@keyframes tv-light {
+  0%, 100% { opacity: 0.62; }
+  18% { opacity: 0.5; }
+  31% { opacity: 0.68; }
+  47% { opacity: 0.55; }
+  66% { opacity: 0.7; }
+  82% { opacity: 0.52; }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(6px);
+  }
+}
+@keyframes ava-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3) rotate(-25deg);
+  }
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}

@@ -1,12 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useRoom } from '../lib/room.ts';
-import { createRoom, findYoutube, randomName, store, useInvite } from '../lib/util.ts';
+import { useRoom, type User } from '../lib/room.ts';
+import { usePrefs } from '../lib/prefs.ts';
+import { loadProfile, saveProfile, type Profile } from '../lib/profile.ts';
+import { chime } from '../lib/sound.ts';
+import { createRoom, findYoutube, store, useInvite } from '../lib/util.ts';
 import { go, link } from '../router.ts';
 import { Player } from '../components/Player.tsx';
 import { Queue, QueueAdd } from '../components/Queue.tsx';
 import { Chat } from '../components/Chat.tsx';
-import { Users } from '../components/Users.tsx';
+import { Couch } from '../components/Couch.tsx';
+import { Sheet, useWide } from '../components/Sheet.tsx';
+import { ProfileEditor } from '../components/ProfileEditor.tsx';
+import { facts, People, Person, RoleChip } from '../components/People.tsx';
+import { Settings } from '../components/Settings.tsx';
+import { Warp } from '../components/Warp.tsx';
+import { Welcome } from '../components/Welcome.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useVideoInfo } from '../lib/videoInfo.ts';
 import { Votes } from '../components/Votes.tsx';
@@ -14,59 +23,35 @@ import { RoomScene } from '../components/RoomScene.tsx';
 import { LostSofa } from '../components/LostSofa.tsx';
 import { RoomCat } from '../components/RoomCat.tsx';
 
-function NameModal({ initial, onDone, onCancel }: { initial: string; onDone: (n: string) => void; onCancel?: () => void }) {
-  const [name, setName] = useState(initial);
-  // смену ника закрывают Esc и клик мимо окна; первый вход без ника закрыть нельзя
-  useEffect(() => {
-    if (!onCancel) return;
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onCancel();
-    document.addEventListener('keydown', esc);
-    return () => document.removeEventListener('keydown', esc);
-  }, [onCancel]);
-  // в портал: у .page есть transform, и position: fixed внутри неё считался бы от страницы, а не от окна
-  return createPortal(
-    <div className="modal" role="dialog" aria-modal="true" aria-labelledby="nm-h" onPointerDown={(e) => e.target === e.currentTarget && onCancel?.()}>
-      <form
-        className="modal-box px px-raised"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const n = name.trim().slice(0, 24);
-          if (n) onDone(n);
-        }}
-      >
-        <pre className="modal-cat" aria-hidden="true">{' /\\_/\\\n( ^.^ )\n > ^ <'}</pre>
-        <h2 id="nm-h">Как тебя зовут?</h2>
-        <p>Ник увидят остальные в комнате. Его можно поменять потом.</p>
-        <label className="q-field px px-well">
-          <Icon name="user" />
-          <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={24} aria-label="Ник" />
-        </label>
-        <div className="modal-acts">
-          <button className="btn btn-primary" disabled={!name.trim()}>
-            Войти <Icon name="arrow" size={14} />
-          </button>
-          {onCancel && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onCancel}>
-              Отмена
-            </button>
-          )}
-        </div>
-      </form>
-    </div>,
-    document.body,
-  );
-}
+/** Что открыто поверх правой колонки: свой профиль, настройки, все участники или карточка одного (по User.who). */
+type View = 'me' | 'settings' | 'people' | { who: string; back?: boolean } | null;
 
 export function Room({ id, onPresence }: { id: string; onPresence: (present: boolean) => void }) {
-  const [name, setName] = useState<string | null>(() => store.get('name'));
+  const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  const change = useCallback((patch: Partial<Profile>) => {
+    saveProfile(patch);
+    setProfile((p) => p && { ...p, ...patch });
+  }, []);
+  // внешность сменили в другой вкладке — подхватываем, статус у каждой вкладки свой
+  useEffect(() => {
+    const on = (e: StorageEvent) => {
+      if (/^synckal:(name|avatar|color)$/.test(e.key ?? '')) setProfile((p) => p && { ...p, ...loadProfile(), status: p.status });
+    };
+    window.addEventListener('storage', on);
+    return () => window.removeEventListener('storage', on);
+  }, []);
   // Однократный признак создания. При возврате через историю это уже обычный вход.
   const [created] = useState(() => history.state?.created === location.pathname);
   useEffect(() => {
     if (created && history.state?.created === location.pathname) history.replaceState(null, '');
   }, [created]);
-  const [renaming, setRenaming] = useState(false);
+  const [view, setView] = useState<View>(null);
+  const [met, setMet] = useState(() => store.get('met') === '1'); // свой профиль уже открывали
+  const [mention, setMention] = useState<{ name: string } | null>(null); // к кому обратиться в чате
+  const prefs = usePrefs();
+  const wide = useWide();
   const [copied, copy] = useInvite(id);
-  const { status, room, chat, you, send, submit, serverNow, toast, notify, pet } = useRoom(id, name);
+  const { status, room, chat, you, send, submit, serverNow, toast, notify, pet } = useRoom(id, profile);
   const [createError, setCreateError] = useState('');
   const [creating, setCreating] = useState(false);
   const online = status === 'open';
@@ -75,13 +60,53 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
   useEffect(() => onPresence(present), [present, onPresence]);
   const info = useVideoInfo(room?.player.videoId ?? null);
   const [toastOn, setToastOn] = useState(false);
+
+  const me = room?.users.find((u) => !!you && u.ids.includes(you));
+  // цвет подбирает сервер, чтобы в комнате не повторялся; дальше он закреплён за человеком
+  const given = me?.color;
+  useEffect(() => {
+    if (given && profile && !profile.color) change({ color: given });
+  }, [given, profile, change]);
+  // статус, поставленный в другой вкладке, виден и здесь — чтобы его можно было убрать
+  const mood = me?.status;
+  const adopted = useRef(false);
+  useEffect(() => {
+    if (!you || adopted.current) return;
+    adopted.current = true;
+    if (mood) change({ status: mood });
+  }, [you, mood, change]);
+  // помним всех, кого видели: у сообщений вышедшего из комнаты остаётся его герой
+  const known = useRef(new Map<string, User>());
+  room?.users.forEach((u) => known.current.set(u.who, u));
+  const who = view && typeof view === 'object' ? room?.users.find((u) => u.who === view.who) : undefined;
+  const gone = !!room && !!view && typeof view === 'object' && !who;
+  useEffect(() => {
+    if (gone) setView(null);
+  }, [gone]);
+  const openMe = () => {
+    store.set('met', '1');
+    setMet(true);
+    setView('me');
+  };
+  const openUser = (u: User, back?: boolean) => (u === me ? openMe() : setView({ who: u.who, back }));
   // чат и очередь — вкладки одной панели; пока открыта очередь, считаем непрочитанные сообщения
   const [tab, setTab] = useState<'chat' | 'queue'>('chat');
   const [seenTs, setSeenTs] = useState(0);
   const [dur, setDur] = useState(0); // длина видео — её знает только плеер, нужна карточке «сейчас» в очереди
   // считаем по времени, а не по числу: длинный чат обрезается, и счётчик по количеству замирал на нуле
   const said = chat.filter((m) => !m.sys);
-  const lastTs = said[said.length - 1]?.ts ?? 0;
+  const newest = said[said.length - 1];
+  const lastTs = newest?.ts ?? 0;
+  // сигнал о чужом сообщении; то, что было написано до входа, не в счёт
+  const heard = useRef<string | null>(null);
+  const inside = !!room;
+  useEffect(() => {
+    if (!inside) return;
+    const first = heard.current === null;
+    if (heard.current === (newest?.id ?? '')) return;
+    heard.current = newest?.id ?? '';
+    if (!first && prefs.sound && newest && newest.who !== me?.who) chime();
+  }, [inside, newest, prefs.sound, me?.who]);
   useEffect(() => {
     if (tab === 'chat') setSeenTs(lastTs);
   }, [tab, lastTs]);
@@ -102,7 +127,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
     const on = (e: ClipboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog:modal')) return;
       const raw = e.clipboardData?.getData('text').trim() ?? '';
       if (/\s/.test(raw)) return;
       const url = findYoutube(raw);
@@ -115,8 +140,16 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
     return () => document.removeEventListener('paste', on);
   }, [submit, notify, playing]);
 
+  // Уведомление — в верхнем слое браузера, иначе его закрывало бы окно, открытое на весь экран телефона.
+  // Каждый раз открываем заново: последний открытый лежит выше
+  const toastEl = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!toast) return;
+    const el = toastEl.current;
+    if (el?.showPopover) {
+      if (el.matches(':popover-open')) el.hidePopover();
+      el.showPopover();
+    }
     setToastOn(true);
     const t = setTimeout(() => setToastOn(false), 3200);
     return () => clearTimeout(t);
@@ -130,13 +163,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
     };
   }, [room?.player.title, room?.settings.title, id, missed]);
 
-  const saveName = (n: string) => {
-    store.set('name', n);
-    setName(n);
-    setRenaming(false);
-  };
-
-  if (!name) return <NameModal initial={randomName()} onDone={saveName} />;
+  if (!profile) return <Welcome onDone={(p) => (saveProfile(p), setProfile(p))} />;
 
   if (status === 'missing') return (
     <div className="wrap lost">
@@ -195,9 +222,10 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
       </>
     );
 
-  const me = room.users.find((u) => !!you && u.ids.includes(you));
   const myRole = me?.role ?? 'user';
   const canControl = room.settings.open || myRole !== 'user';
+  const users = [...room.users].sort((a, b) => Number(b === me) - Number(a === me)); // я — первый, остальные по порядку входа
+  const close = () => setView(null);
 
   return (
     <>
@@ -228,14 +256,27 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
                 users={room.users}
                 pet={pet}
                 onPet={() => send({ t: 'pet' })}
-                msg={chat.filter((m) => !m.sys).pop()?.id}
+                msg={newest?.id}
               />
             </div>
           </div>
         </div>
         <aside className="room-side">
-          <Users room={room} you={you} myRole={myRole} send={send} onRename={() => setRenaming(true)} onInvite={copy} copied={copied} />
-          <section className="feed px">
+          <div className="side-in" inert={!!view && wide}>
+          <Couch
+            room={room}
+            users={users}
+            me={me}
+            last={newest}
+            fresh={!met}
+            leader={myRole === 'leader'}
+            copied={copied}
+            onInvite={copy}
+            onOpen={openUser}
+            onPeople={() => setView('people')}
+            onSettings={() => setView('settings')}
+          />
+          <section className="feed px" data-text={prefs.text}>
             <div className="feed-tabs px px-well" role="tablist" aria-label="Чат и очередь">
               <span aria-hidden="true" className={tab === 'chat' ? 'feed-slider' : 'feed-slider is-queue'} />
               <button role="tab" aria-selected={tab === 'chat'} className={tab === 'chat' ? 'feed-tab is-on' : 'feed-tab'} onClick={() => setTab('chat')}>
@@ -248,19 +289,77 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
               </button>
             </div>
             {/* обе вкладки держим смонтированными: не теряются прокрутка и недописанное сообщение */}
+            <div className="feed-space">
             <div className="feed-body" inert={tab !== 'chat'}>
-              <Chat chat={chat} you={you} canControl={canControl} on={tab === 'chat'} submit={submit} notify={notify} online={online} />
+              <Chat
+                chat={prefs.visits ? chat : chat.filter((m) => !m.visit)}
+                you={you}
+                me={me}
+                known={known.current}
+                users={room.users}
+                mention={mention}
+                onOpen={openUser}
+                canControl={canControl}
+                size={prefs.text}
+                on={tab === 'chat'}
+                submit={submit}
+                notify={notify}
+                online={online}
+              />
             </div>
             <div className="feed-body" inert={tab !== 'queue'}>
-              <Queue queue={room.queue} player={room.player} users={room.users} me={name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
+              <Queue queue={room.queue} player={room.player} users={room.users} me={profile.name} dur={dur} serverNow={serverNow} canControl={canControl} send={send} />
+            </div>
+            <Warp tab={tab} />
             </div>
           </section>
+          </div>
+          {view === 'me' && me && (
+            <Sheet title="Мой профиль" onClose={close}>
+              <ProfileEditor
+                value={profile}
+                color={profile.color ?? me.color}
+                role={<p className="me-facts"><RoleChip user={me} /> {facts(me)}</p>}
+                onChange={change}
+                notify={notify}
+              />
+            </Sheet>
+          )}
+          {view === 'settings' && (
+            <Sheet title="Настройки" onClose={close}>
+              <Settings room={room} leader={myRole === 'leader'} creator={!!me?.creator} send={send} />
+            </Sheet>
+          )}
+          {(view === 'people' || who) && (
+            <Sheet
+              title={who ? 'Профиль' : `На диване · ${users.length}`}
+              page={who ? who.who : 'people'}
+              back={who && typeof view === 'object' && view?.back ? () => setView('people') : undefined}
+              onClose={close}
+            >
+              {who ? (
+                <Person
+                  key={who.who}
+                  user={who}
+                  myRole={myRole}
+                  send={send}
+                  onDone={close}
+                  onMention={() => {
+                    close();
+                    setTab('chat');
+                    setMention({ name: who.name });
+                  }}
+                />
+              ) : (
+                <People users={users} me={me} onPick={(u) => openUser(u, true)} />
+              )}
+            </Sheet>
+          )}
         </aside>
       </div>
 
-      {renaming && <NameModal initial={name} onDone={saveName} onCancel={() => setRenaming(false)} />}
       {createPortal(
-        <div className={toastOn ? 'toast px px-raised is-on' : 'toast px px-raised'} role="status" aria-live="polite">
+        <div ref={toastEl} popover="manual" className={toastOn ? 'toast px px-raised is-on' : 'toast px px-raised'} role="status" aria-live="polite">
           {toast?.text}
         </div>,
         document.body,

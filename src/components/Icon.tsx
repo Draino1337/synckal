@@ -32,6 +32,15 @@ const P: Record<string, ReactNode> = {
   // логотип-«экранчик» с треугольником, как у кнопки YouTube
   yt: <path d="M2 3h12v1h1v8h-1v1H2v-1H1V4h1zM6 5v6h1v-1h2V9h1V7H9V6H7V5z" fillRule="evenodd" />,
   smile: <path d="M5 1h6v1h2v1h1v2h1v6h-1v2h-1v1h-2v1H5v-1H3v-1H2v-2H1V5h1V3h1V2h2zM5 5h2v2H5zM9 5h2v2H9zM4 9h2v1h4V9h2v1h-1v1h-1v1H6v-1H5v-1H4z" fillRule="evenodd" />,
+  back: <path d="M6 2h2v2H7v1H6v1H5v1h9v2H5v1h1v1h1v1h1v2H6v-1H5v-1H4v-1H3v-1H2V9H1V7h1V6h1V5h1V4h1V3h1z" />,
+  dice: <path d="M3 1h10v1h1v1h1v10h-1v1h-1v1H3v-1H2v-1H1V3h1V2h1zM4 4v2h2V4zM10 4v2h2V4zM7 7v2h2V7zM4 10v2h2v-2zM10 10v2h2v-2z" fillRule="evenodd" />,
+  image: <path d="M1 2h14v12H1zM3 4v6h1V9h1V8h1V7h1v1h1v1h1v1h1V9h1V8h1v1h1V4zM10 5h2v2h-2z" fillRule="evenodd" />,
+  bell: <path d="M7 1h2v1h2v1h1v2h1v5h1v2H2v-2h1V5h1V3h1V2h2zM6 13h4v1H9v1H7v-1H6z" />,
+  eye: <path d="M5 3h6v1h2v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-2v1H5v-1H3v-1H2v-1H1V9H0V7h1V6h1V5h1V4h2zM6 5v1H5v4h1v1h4v-1h1V6h-1V5zM7 7h2v2H7z" fillRule="evenodd" />,
+  door: <path d="M2 1h9v4H9V3H4v10h5v-2h2v4H2zM10 5h2v1h1v1h1v2h-1v1h-1v1h-2V9H6V7h4z" />,
+  light: <path d="M7 0h2v2H7zM2 2h2v1h1v1H3V3H2zM12 2h2v1h-1v1h-2V3h1zM5 4h6v1h1v5h-1v1h-1v1H6v-1H5v-1H4V5h1zM0 7h2v2H0zM14 7h2v2h-2zM6 13h4v1H9v1H7v-1H6z" />,
+  snow: <path d="M7 1h2v2h1v1H9v2h1V5h1V4h2v2h-1v1h-1v2h1v1h1v2h-2v-1h-1v-1H9v2h1v1H9v2H7v-2H6v-1h1v-2H6v1H5v1H3v-2h1V9h1V7H4V6H3V4h2v1h1v1h1V4H6V3h1zM1 7h2v2H1zM13 7h2v2h-2z" />,
+  text: <path d="M3 13V5h1V3h1V2h2v1h1v2h1v8H7v-3H5v3zM5 8h2V5H5zM11 13v-1h-1v-2h1V9h2V8h-2V7h3v1h1v5zM12 10v2h1v-2z" fillRule="evenodd" />,
   tv:<path d="M4 1h1v1h1v1h4V2h1V1h1v1h-1v1h3v1h1v9h-1v1H2v-1H1V4h1V3h3V2H4zM3 5v7h10V5z" />,
 };
 

@@ -64,7 +64,6 @@
 .room-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
   min-height: 0;
 }
 @media (min-width: 1081px) {
@@ -1036,8 +1035,7 @@ button.q-thumb:focus-visible svg {
     transform: none;
   }
 }
-.q-acts button,
-.u-more {
+.q-acts button {
   display: grid;
   place-items: center;
   width: 30px;
@@ -1046,198 +1044,9 @@ button.q-thumb:focus-visible svg {
   background: none;
   color: var(--muted);
 }
-.q-acts button:hover,
-.u-more:hover {
+.q-acts button:hover {
   background: var(--surf2);
   color: var(--a-ink);
-}
-
-/* ───────── участники ───────── */
-.users {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  flex: none;
-  max-height: 52%;
-  overflow: auto;
-  padding: 14px 16px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line3) transparent;
-}
-.u-acts {
-  display: grid;
-  grid-template-columns: auto auto;
-  justify-content: start;
-  gap: 8px;
-}
-.u-acts .btn {
-  padding: 0 12px;
-}
-.u-acts .btn-danger {
-  margin-top: 0;
-}
-/* шапка «В комнате»: у ведущего справа кнопка настроек — не выше строки, чтобы шапка не росла */
-.chat-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 14px;
-}
-.u-more.is-on {
-  color: var(--a-ink);
-}
-.u-list {
-  display: grid;
-  gap: 2px;
-  list-style: none;
-}
-.u {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-height: 32px;
-}
-/* сам ряд двигать нельзя: внутри него открывается меню */
-.u::before {
-  content: '';
-  position: absolute;
-  inset: 1px -8px;
-  background: linear-gradient(90deg, #a884ff26, transparent);
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-.u:hover::before {
-  opacity: 1;
-}
-.u-dot {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  color: #130e22;
-  font: 800 12px/1 var(--mono);
-  clip-path: polygon(0 3px, 3px 3px, 3px 0, calc(100% - 3px) 0, calc(100% - 3px) 3px, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 3px calc(100% - 3px), 0 calc(100% - 3px));
-}
-.u-dot::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#ffffff57, transparent 55%, #00000038);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .u-dot {
-    animation: ava-in 0.6s var(--spring) both;
-  }
-  .u-menu,
-  .chat-emo.px {
-    transform-origin: 90% 0;
-    animation: pop 0.3s var(--spring) both;
-  }
-  .chat-emo.px {
-    transform-origin: 80% 100%;
-  }
-  .u-role.is-lead svg {
-    animation: crown 5s 1s ease-in-out infinite;
-  }
-}
-@keyframes ava-in {
-  from {
-    opacity: 0;
-    transform: scale(0.3) rotate(-25deg);
-  }
-}
-@keyframes pop {
-  from {
-    opacity: 0;
-    transform: scale(0.9) translateY(-6px);
-  }
-}
-@keyframes crown {
-  0%, 84%, 100% {
-    transform: none;
-  }
-  88% {
-    transform: translateY(-3px) rotate(-12deg);
-  }
-  93% {
-    transform: translateY(-1px) rotate(9deg);
-  }
-}
-.u-name {
-  overflow: hidden;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.u-name em {
-  color: var(--dim);
-  font-style: normal;
-  font-weight: 400;
-}
-.u-role {
-  display: inline-grid;
-  color: var(--a);
-}
-.u-role.is-lead {
-  color: var(--b);
-}
-.u-more {
-  width: 26px;
-  height: 26px;
-  margin-left: auto;
-  font-weight: 800;
-}
-.u-menu {
-  position: absolute;
-  right: 0;
-  top: 100%;
-  z-index: 10;
-  display: grid;
-  min-width: 220px;
-  padding: 6px;
-}
-.u-menu button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 10px;
-  border: 0;
-  background: none;
-  font-size: 13.5px;
-  text-align: left;
-}
-.u-menu button:hover {
-  background: var(--soft);
-  color: var(--a-ink);
-}
-.u-menu .is-bad:hover {
-  color: var(--bad);
-}
-.set {
-  display: grid;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line2);
-}
-.set-title {
-  display: flex;
-  gap: 8px;
-}
-.set-title .q-field {
-  flex: 1;
-  height: 36px;
-}
-.set-title .btn-sm {
-  height: 36px;
-}
-.set-note {
-  color: var(--dim);
-  font-size: 12.5px;
 }
 
 /* ───────── чат ───────── */
@@ -1311,8 +1120,15 @@ button.q-thumb:focus-visible svg {
   box-shadow: 0 0 12px #b28dff;
   animation: ava-in 0.5s var(--spring) both;
 }
+.feed-space {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
 .feed-body {
-  grid-area: 2 / 1;
+  grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
@@ -1339,12 +1155,12 @@ button.q-thumb:focus-visible svg {
   scrollbar-color: var(--line3) transparent;
 }
 /* все сообщения — пиксельные плашки: чужие слева графитовые, свои справа лавандовые.
-   Сообщения одного человека подряд — под одной шапкой: квадрат с буквой, ник, время */
+   Сообщения одного человека подряд — под одной шапкой: герой, ник, время */
 .msg {
   display: grid;
   justify-items: start;
-  padding: 0 24px 0 30px;
-  font-size: 14px;
+  padding: 0 24px 0 40px;
+  font-size: var(--chat, 14px);
   line-height: 1.45;
   overflow-wrap: anywhere;
   --from: -14px;
@@ -1374,20 +1190,9 @@ button.q-thumb:focus-visible svg {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
-  margin: 0 0 4px -30px;
+  max-width: calc(100% + 40px);
+  margin: 0 0 1px -40px;
   min-width: 0;
-}
-.msg-ava {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  color: var(--bg);
-  font: 800 11px/1 var(--mono);
-  font-style: normal;
-  clip-path: polygon(0 2px, 2px 2px, 2px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 2px calc(100% - 2px), 0 calc(100% - 2px));
 }
 .msg-head b {
   overflow: hidden;
@@ -1569,9 +1374,6 @@ button.q-thumb:focus-visible svg {
 
 /* ───────── узкие экраны: колонка под плеером ───────── */
 @media (max-width: 1080px) {
-  .users {
-    max-height: none;
-  }
   .feed {
     order: -1; /* на телефоне чат сразу под видео, участники и настройки — ниже */
     height: 520px;
@@ -1602,8 +1404,7 @@ button.q-thumb:focus-visible svg {
   }
 }
 /* второе нажатие для подтверждения — янтарным */
-.q-tool.is-sure,
-.u-menu button.is-sure {
+.q-tool.is-sure {
   color: var(--b);
 }
 
@@ -1832,18 +1633,8 @@ button.q-thumb:focus-visible svg {
   visibility: hidden;
 }
 
-/* узкие телефоны: две кнопки под участниками помещаются в строку, очередь — без номеров (шире название) */
+/* узкие телефоны: очередь — без номеров (шире название) */
 @media (max-width: 480px) {
-  .u-acts {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 6px;
-  }
-  .u-acts .btn {
-    min-width: 0;
-    padding: 0 8px;
-    gap: 6px;
-    font-size: 13px;
-  }
   .q-item {
     grid-template-columns: 64px minmax(0, 1fr);
     padding-left: 0;

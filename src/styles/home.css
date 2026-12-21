@@ -375,23 +375,17 @@
   display: flex;
   flex: none;
 }
-/* аватарки — квадратики с первой буквой ника; под курсором колода раздвигается */
-.rc-faces i {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  margin-left: -6px;
+/* герои зрителей; под курсором колода раздвигается */
+.rc-faces .ava {
+  margin-left: -8px;
   box-shadow: 0 0 0 2px var(--card);
-  color: #130e22;
-  font: 800 12px/1 var(--mono);
-  font-style: normal;
+  clip-path: none;
   transition: margin 0.35s var(--spring);
 }
-.rc-faces i:first-child {
+.rc-faces .ava:first-child {
   margin-left: 0;
 }
-.rc:hover .rc-faces i:not(:first-child) {
+.rc:hover .rc-faces .ava:not(:first-child) {
   margin-left: 3px;
 }
 .rc-people {

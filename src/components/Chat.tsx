@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ChatMsg, Submit } from '../lib/room.ts';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ChatMsg, Submit, User } from '../lib/room.ts';
 import { findYoutube, thumb } from '../lib/util.ts';
+import { Avatar } from './Avatar.tsx';
 import { Icon } from './Icon.tsx';
 
 interface Props {
   chat: ChatMsg[];
   you: string | null;
+  me?: User;
+  known: Map<string, User>; // все, кого видели в этой комнате, — по User.who
+  users: User[]; // кто сейчас внутри: только у них открывается профиль
+  mention: { name: string } | null; // «обратиться в чате» из карточки участника
+  onOpen: (u: User) => void;
   canControl: boolean;
+  size: string; // размер текста: сменился — снова прокручиваем в конец
   on: boolean; // вкладка чата открыта: пока она скрыта, прокрутить список нельзя — догоняем при открытии
   submit: Submit;
   notify: (text: string) => void;
@@ -35,7 +42,11 @@ function Text({ text }: { text: string }) {
   );
 }
 
-export function Chat({ chat, you, canControl, on, submit, notify, online }: Props) {
+/** ник отдельным словом: «Ви» не находится в «видео» */
+const calls = (text: string, name?: string) =>
+  !!name && new RegExp(`(^|[^\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}\\p{N}])`, 'iu').test(text);
+
+export function Chat({ chat, you, me, known, users, mention, onOpen, canControl, size, on, submit, notify, online }: Props) {
   const [sending, setSending] = useState(false);
   const [text, setText] = useState('');
   const list = useRef<HTMLDivElement>(null);
@@ -45,11 +56,15 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
   const input = useRef<HTMLInputElement>(null);
   const sentAt = useRef(0); // при частых нажатиях оставляем текст в поле до следующей отправки
 
-  useEffect(() => {
+  // до отрисовки: иначе браузер успеет сообщить о прокрутке, и чат решит, что его отлистали вверх
+  useLayoutEffect(() => {
     const el = list.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [chat, on]);
+  }, [chat, on, size]);
 
+  useEffect(() => {
+    if (!on) setEmo(false);
+  }, [on]);
   useEffect(() => {
     if (!emo) return;
     const away = (e: PointerEvent) => !form.current?.contains(e.target as Node) && setEmo(false);
@@ -61,6 +76,18 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
       document.removeEventListener('keydown', esc);
     };
   }, [emo]);
+
+  useEffect(() => {
+    if (!mention) return;
+    setText((t) => (t.trim() ? `${t.trimEnd()} ${mention.name}, ` : `${mention.name}, `).slice(0, 500));
+    // после закрытия карточки фокус возвращается на открывшую её кнопку — забираем его следом
+    // Страницу двигаем сами, по неподвижной панели: поле в этот миг ещё летит из космоса
+    const frame = requestAnimationFrame(() => {
+      input.current?.focus({ preventScroll: true });
+      input.current?.closest('.feed')?.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [mention]);
 
   /** Вставляем смайлик в позицию курсора, сохраняя черновик. */
   const insertText = (e: string) => {
@@ -108,33 +135,38 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
             );
           if (m.sys)
             return (
-              <p key={m.id} className="msg-sys">
+              <p key={m.id} className={m.visit ? 'msg-sys is-visit' : 'msg-sys'}>
                 <span title={m.titles?.join('\n')}>
+                  {m.visit && <Avatar {...(known.get(m.visit.who) ?? m.visit)} size={16} />}
                   {m.titles ? `${m.add!.by} добавляет ${m.titles.length} видео` : m.text} · {hhmm(m.ts)}
                 </span>
               </p>
             );
           const prev = rows[i - 1];
           const head = !prev || prev.sys || prev.uid !== m.uid || m.ts - prev.ts > GROUP_MS;
-          const me = m.uid === you;
+          const mine = m.uid === you;
+          // герой и ник — нынешние, даже у старых сообщений
+          const author = (m.who && known.get(m.who)) || { name: m.name ?? '?', color: m.color ?? '#b8a7f0', avatar: m.avatar };
+          const big = /^(\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u200d|\ufe0f){1,12}$/u.test(m.text); // одни смайлики — крупно, без плашки
+          const here = users.find((u) => u.who === m.who);
           const yt = canControl ? findYoutube(m.text) : null;
           return (
-            <div key={m.id} className={'msg' + (me ? ' is-me' : '') + (head ? ' is-head' : '')}>
+            <div key={m.id} className={'msg' + (mine ? ' is-me' : calls(m.text, me?.name) ? ' is-ping' : '') + (head ? ' is-head' : '')}>
               {head &&
-                (me ? (
+                (mine ? (
                   <div className="msg-head">
                     <time>ты · {hhmm(m.ts)}</time>
                   </div>
                 ) : (
                   <div className="msg-head">
-                    <i className="msg-ava" style={{ background: m.color }} aria-hidden="true">
-                      {[...(m.name ?? '?')][0].toUpperCase()}
-                    </i>
-                    <b style={{ color: m.color }}>{m.name}</b>
+                    <button type="button" className="msg-who" disabled={!here} onClick={() => here && onOpen(here)} title={here && 'Открыть профиль'}>
+                      <Avatar {...author} />
+                      <b style={{ color: author.color }}>{author.name}</b>
+                    </button>
                     <time>{hhmm(m.ts)}</time>
                   </div>
                 ))}
-              <p className="msg-text">
+              <p className={big ? 'msg-text is-big' : 'msg-text'}>
                 <Text text={m.text} />
                 {yt && (
                   <button className="msg-add" onClick={() => submit({ t: 'add', url: yt, mode: 'end' }).then(error => error && notify(error))} title="Добавить в очередь">
@@ -164,6 +196,11 @@ export function Chat({ chat, you, canControl, on, submit, notify, online }: Prop
         }}
       >
         {(!online || sending) && <small role="status">{online ? 'Отправка…' : 'Нет связи'}</small>}
+        {me && (
+          <button type="button" className="chat-me" onClick={() => onOpen(me)} aria-label="Сменить героя или ник" title="Мой профиль">
+            <Avatar {...me} />
+          </button>
+        )}
         <input ref={input} value={text} onChange={(e) => setText(e.target.value)} placeholder="Сообщение…" maxLength={500} aria-label="Сообщение в чат" />
         <button
           className={emo ? 'chat-emo-btn is-open' : 'chat-emo-btn'}

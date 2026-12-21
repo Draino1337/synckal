@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { go, link } from '../router.ts';
 import { clientId, createRoom, roomFromInput, thumb } from '../lib/util.ts';
+import { Avatar } from '../components/Avatar.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { DivanScene } from '../components/DivanScene.tsx';
 import { Saturn } from '../components/Saturn.tsx';
@@ -11,7 +12,7 @@ import type { Presence } from '../components/HeaderStatus.tsx';
 interface ListedRoom {
   id: string;
   title: string;
-  users: { name: string; color: string; role: Role }[];
+  users: { name: string; color: string; role: Role; avatar?: string }[];
   live?: boolean;
   videoId: string | null;
   video: string;
@@ -51,9 +52,7 @@ function RoomCard({ r }: { r: ListedRoom }) {
         <div className="rc-foot">
           <span className="rc-faces" aria-hidden="true">
             {r.users.slice(0, 5).map((u, i) => (
-              <i key={i} style={{ background: u.color }} title={u.name}>
-                {[...u.name][0]?.toUpperCase()}
-              </i>
+              <Avatar key={i} name={u.name} color={u.color} avatar={u.avatar} />
             ))}
           </span>
           <span className="rc-people">
