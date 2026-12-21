@@ -620,7 +620,7 @@
 .pl-play {
   color: #1c1235;
   background: linear-gradient(#dfd0ff, #a98df6);
-  box-shadow: inset 0 -2px #6f50c680, 0 0 18px #9b72ff66;
+  box-shadow: inset 0 -2px #6f50c680, 0 0 10px #9b72ff40;
 }
 .pl-play:hover:not(:disabled), .pl-play:focus-visible {
   color: #120a26;
@@ -630,9 +630,6 @@
   color: #cdbcf5;
   background: #aa84ff1c;
   box-shadow: inset 0 0 0 1px #c9aaff33;
-}
-@media (min-width: 721px) {
-  .pl-play { width: 38px; height: 34px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .pl-play svg { animation: play-toggle 160ms ease-out; }
