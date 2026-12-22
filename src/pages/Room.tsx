@@ -44,7 +44,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
   // внешность сменили в другой вкладке — подхватываем
   useEffect(() => {
     const on = (e: StorageEvent) => {
-      if (/^synckal:(name|avatar|color)$/.test(e.key ?? '')) setProfile((p) => p && { ...p, ...loadProfile(), status: p.status });
+      if (/^synckal:(name|avatar)$/.test(e.key ?? '')) setProfile((p) => p && { ...p, ...loadProfile(), status: p.status });
     };
     window.addEventListener('storage', on);
     return () => window.removeEventListener('storage', on);
@@ -71,12 +71,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
   const [toastOn, setToastOn] = useState(false);
 
   const me = room?.users.find((u) => !!you && u.ids.includes(you));
-  // цвет подбирает сервер, чтобы в комнате не повторялся; дальше он закреплён за человеком
-  const given = me?.color;
-  useEffect(() => {
-    if (given && profile && !profile.color) change({ color: given });
-  }, [given, profile, change]);
-  // вкладку открыли, когда статус уже стоял, — берём его у сервера; дальше вкладки сообщают о нём друг другу
+  // При открытии берём статус у сервера, дальше вкладки сообщают о нём друг другу.
   const mood = me?.status;
   const adopted = useRef(false);
   useEffect(() => {
@@ -327,10 +322,8 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
             <Sheet title="Мой профиль" onClose={close}>
               <ProfileEditor
                 value={profile}
-                color={profile.color ?? me.color}
                 role={<p className="me-facts"><RoleChip user={me} /> {facts(me)}</p>}
                 onChange={change}
-                notify={notify}
               />
             </Sheet>
           )}

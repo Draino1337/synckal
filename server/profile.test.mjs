@@ -7,23 +7,24 @@ const PICTURE = `px:${'f0a'.repeat(16)}:${'A'.repeat(683)}=`;
 test('профиль приходит при входе, меняется у всех вкладок и не принимает чужие значения', async (t) => {
   const app = await boot(t);
   const id = await app.create(true);
-  const host = await app.join(id, 'host', { name: 'Аня', avatar: 'cat', color: '#f27aa6', status: 'за чаем' });
-  const second = await app.join(id, 'host', { name: 'Аня', avatar: 'cat', color: '#f27aa6' });
+  const host = await app.join(id, 'host', { name: 'Аня', avatar: 'glare', color: '#f27aa6', status: 'за чаем' });
+  const second = await app.join(id, 'host', { name: 'Аня', avatar: 'glare', color: '#f27aa6' });
   const guest = await app.join(id, 'guest', { avatar: '<img>', color: 'red', status: { toString: 1 } });
   const { room, you } = await guest.next('welcome');
   const [ann, bad] = room.users;
-  assert.deepEqual([ann.avatar, ann.color, ann.status, ann.added], ['cat', '#f27aa6', 'за чаем', 0]);
+  assert.deepEqual([ann.avatar, ann.status, ann.added], ['glare', 'за чаем', 0]);
+  assert.notEqual(ann.color, bad.color);
   assert.ok(ann.since > 0);
   assert.deepEqual([bad.avatar, bad.status], [undefined, undefined]);
   assert.match(bad.color, /^#[0-9a-f]{6}$/);
 
   host.send({ t: 'profile', name: 'Анна', avatar: 'constructor', color: '#5ee0b8', status: '' });
   const next = await guest.state((r) => r.users[0].name === 'Анна');
-  assert.deepEqual([next.users[0].avatar, next.users[0].color, next.users[0].status], ['cat', '#5ee0b8', undefined]);
+  assert.deepEqual([next.users[0].avatar, next.users[0].color, next.users[0].status], ['glare', ann.color, undefined]);
   assert.equal((await second.state((r) => r.users[0].name === 'Анна')).users.length, 2);
   // старая вкладка умеет менять только ник, внешность остаётся
   host.send({ t: 'name', name: 'Аня' });
-  assert.equal((await guest.state((r) => r.users[0].name === 'Аня')).users[0].color, '#5ee0b8');
+  assert.equal((await guest.state((r) => r.users[0].name === 'Аня')).users[0].color, ann.color);
 
   // постоянный id переживает переподключение и не выдаёт cid
   guest.ws.close();
@@ -34,17 +35,19 @@ test('профиль приходит при входе, меняется у в�
   assert.doesNotMatch(JSON.stringify(again), /"guest"[^}]*"who":"guest"|"cid"/);
 });
 
-test('своя картинка видна только внутри комнаты, испорченная отбрасывается', async (t) => {
+test('сервер отклоняет загруженные картинки при входе и при смене профиля', async (t) => {
   const app = await boot(t);
   const id = await app.create(true);
-  const host = await app.join(id, 'host', { avatar: 'fox' });
-  host.send({ t: 'profile', avatar: PICTURE.replace(/A=$/, '"=') });
-  host.send({ t: 'profile', avatar: PICTURE });
-  const state = await host.state((r) => r.users[0].avatar !== 'fox');
-  assert.equal(state.users[0].avatar, PICTURE);
+  const host = await app.join(id, 'host', { avatar: PICTURE });
+  assert.equal((await host.next('welcome')).room.users[0].avatar, undefined);
+  host.send({ t: 'profile', avatar: 'voidcat' });
+  await host.state((r) => r.users[0].avatar === 'voidcat');
+  host.send({ t: 'profile', avatar: PICTURE, status: 'на месте' });
+  const state = await host.state((r) => r.users[0].status === 'на месте');
+  assert.equal(state.users[0].avatar, 'voidcat');
   host.send({ t: 'chat', text: 'привет' });
   const { msg } = await host.next('chat', (d) => d.msg.text === 'привет');
-  assert.equal(msg.avatar, undefined);
+  assert.equal(msg.avatar, 'voidcat');
   assert.equal(msg.who, state.users[0].who);
   const lobby = await (await fetch(app.base + '/api/rooms')).text();
   assert.doesNotMatch(lobby, /px:/);
@@ -53,26 +56,27 @@ test('своя картинка видна только внутри комна�
 test('вторая вкладка меняет только своё поле, а новая внешность приходит и через вход', async (t) => {
   const app = await boot(t);
   const id = await app.create();
-  const first = await app.join(id, 'host', { avatar: 'cat', color: '#f27aa6' });
-  const second = await app.join(id, 'host', { avatar: 'cat', color: '#f27aa6' });
-  first.send({ t: 'profile', avatar: 'dragon' });
-  await second.state((r) => r.users[0].avatar === 'dragon');
+  const first = await app.join(id, 'host', { avatar: 'glare', color: '#f27aa6' });
+  const second = await app.join(id, 'host', { avatar: 'glare', color: '#f27aa6' });
+  const color = (await first.next('welcome')).room.users[0].color;
+  first.send({ t: 'profile', avatar: 'ginger' });
+  await second.state((r) => r.users[0].avatar === 'ginger');
   second.send({ t: 'profile', status: 'за чаем' });
-  assert.equal((await first.state((r) => r.users[0].status)).users[0].avatar, 'dragon');
+  assert.equal((await first.state((r) => r.users[0].status)).users[0].avatar, 'ginger');
   // старое соединение ещё висит, а человек уже вернулся другим героем
-  const third = await app.join(id, 'host', { avatar: 'orc', color: '#9fe870' });
+  const third = await app.join(id, 'host', { avatar: 'wink', color: '#9fe870' });
   const { room } = await third.next('welcome');
   assert.equal(room.users.length, 1);
-  assert.deepEqual([room.users[0].avatar, room.users[0].color, room.users[0].status], ['orc', '#9fe870', 'за чаем']);
+  assert.deepEqual([room.users[0].avatar, room.users[0].color, room.users[0].status], ['wink', color, 'за чаем']);
   // убрал статус, пока связи не было
   const fourth = await app.join(id, 'host', { status: '' });
   assert.ok(!(await fourth.next('welcome')).room.users[0].status);
 });
 
-test('цвета без выбора не повторяются, перебор ников — одна строка в чате', async (t) => {
+test('цвета ников назначаются автоматически без повторов, перебор ников — одна строка в чате', async (t) => {
   const app = await boot(t);
   const id = await app.create();
-  const host = await app.join(id, 'host', { color: '#b8a7f0' });
+  const host = await app.join(id, 'host');
   await host.next('welcome');
   const guests = [];
   for (let i = 0; i < 11; i++) guests.push(await app.join(id, 'g' + i));
@@ -97,12 +101,12 @@ test('частая смена профиля ограничена, но посл
   // лишнее не рассылается, но последнее значение не теряется
   assert.equal((await host.next('room')).room.users[0].status, 'статус 39');
   // передумал и вернулся к тому, что все и так видят: отложенное не должно это перебить
-  for (let i = 0; i < 40; i++) host.send({ t: 'profile', avatar: i % 2 ? 'orc' : 'cat' });
+  for (let i = 0; i < 40; i++) host.send({ t: 'profile', avatar: i % 2 ? 'wink' : 'glare' });
   host.send({ t: 'chat', text: 'конец' });
   await host.next('chat', (d) => d.msg.text === 'конец');
   await new Promise((r) => setTimeout(r, 1700));
   host.send({ t: 'settings', title: 'ok' });
-  assert.equal((await host.state((r) => r.settings.title === 'ok')).users[0].avatar, 'orc');
+  assert.equal((await host.state((r) => r.settings.title === 'ok')).users[0].avatar, 'wink');
   for (const x of 'ab') host.send({ t: 'add', url: x.repeat(11) });
   await host.state((r) => r.users[0].added === 2);
   await app.close();

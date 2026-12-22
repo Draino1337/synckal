@@ -55,8 +55,6 @@ export function Sheet({ title, page, back, onClose, children }: {
       className="sheet px"
       aria-label={title}
       onCancel={(e) => {
-        // у выбора файла тоже есть «cancel», и он всплывает
-        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

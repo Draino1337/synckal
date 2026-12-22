@@ -18,9 +18,10 @@ export const store = {
       return null;
     }
   },
-  set(key: string, value: string) {
+  set(key: string, value: string | null) {
     try {
-      localStorage.setItem('synckal:' + key, value);
+      if (value === null) localStorage.removeItem('synckal:' + key);
+      else localStorage.setItem('synckal:' + key, value);
     } catch {
       /* приватное окно — живём без памяти */
     }
@@ -49,7 +50,7 @@ export async function createRoom(listed: boolean): Promise<string> {
   return '/r/' + (await res.json()).room;
 }
 
-// ник по умолчанию при входе в комнату — герои игр
+// Общий набор для кубика после ников выбранного героя.
 const NAMES = [
   'Марио', 'Луиджи', 'Линк', 'Зельда', 'Соник', 'Наклз', 'Пикачу', 'Кирби', 'Йоши', 'Самус',
   'Мастер Чиф', 'Гордон Фримен', 'Аликс Вэнс', 'Лара Крофт', 'Геральт', 'Цири', 'Йеннифэр', 'Плотва',
@@ -87,8 +88,8 @@ const NAMES = [
   'Херобрин', 'Алекс', 'Блинки', 'Пинки', 'Инки', 'Клайд',
   'Сидорович', 'Бармен', 'Лебедев', 'Призрак', 'Артём', 'Хан', 'Мельник', 'Майор Нечаев', 'Индржих', 'Сандро',
 ];
-export const randomName = (not?: string) => {
-  const names = NAMES.filter((n) => n !== not);
+export const randomName = (...skip: string[]) => {
+  const names = NAMES.filter((n) => !skip.includes(n));
   return names[(Math.random() * names.length) | 0];
 };
 

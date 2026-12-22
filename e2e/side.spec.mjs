@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
+const { avatars } = JSON.parse(readFileSync('server/profile.json', 'utf8'));
+
 // Правая колонка: диван, профиль, карточка участника, настройки. Плеер здесь не нужен — сеть закрыта.
 async function enter(browser, name, url, options = {}) {
   const page = await browser.newPage(options);
@@ -14,17 +16,17 @@ async function enter(browser, name, url, options = {}) {
   if (name) await expect(page.locator('.couch')).toBeVisible();
   return page;
 }
-const myColor = (page) => page.locator('.seat.is-me').evaluate((el) => el.style.getPropertyValue('--ava'));
 
-test('профиль: персонаж, цвет, ник и статус сразу видны гостю и сохраняются после перезагрузки', async ({ browser }) => {
+test('профиль: кот, ник и статус сразу видны гостю и сохраняются после перезагрузки', async ({ browser }) => {
   const page = await enter(browser, 'Анна');
   const guest = await enter(browser, 'Борис', page.url());
   await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Мой профиль' });
-  await sheet.getByRole('radio', { name: /Призрак$/ }).check({ force: true });
-  await sheet.getByLabel('Цвет 3', { exact: true }).check({ force: true });
+  await sheet.getByRole('radio', { name: avatars.glare.alt }).check();
+  await expect(sheet.getByRole('radio')).toHaveCount(15);
+  await expect(sheet.getByRole('radio', { name: /Кот-крик|Хихик|Пепе|Цвет/ })).toHaveCount(0);
   const seat = guest.getByRole('button', { name: 'Профиль: Анна' });
-  await expect(seat).toHaveCSS('--ava', '#6fd8f2');
+  await expect(seat.locator('.seat-body img').first()).toHaveAttribute('src', await sheet.locator('.me-ava img').getAttribute('src'));
   await sheet.getByRole('button', { name: '🍿 жую попкорн' }).click();
   await expect(seat.locator('.seat-mood')).toHaveText('🍿');
   const name = sheet.getByLabel('Ник', { exact: true });
@@ -43,18 +45,17 @@ test('профиль: персонаж, цвет, ник и статус сра�
 
   await page.reload();
   await expect(page.locator('.seat.is-me')).toContainText('Аннушка');
-  expect(await myColor(page)).toBe('#6fd8f2');
   await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  await expect(sheet.getByRole('radio', { name: /Призрак$/ })).toBeChecked();
+  await expect(sheet.getByRole('radio', { name: avatars.glare.alt })).toBeChecked();
   await page.close();
   await guest.close();
 });
 
 test('кубик: сначала ники героя, потом случайные; крестик убирает статус', async ({ browser }) => {
   const page = await enter(browser, 'Анна');
-  const { names } = JSON.parse(readFileSync('server/profile.json', 'utf8')).avatars.robot;
+  const { names } = avatars.pong;
   await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  await page.getByRole('radio', { name: /Робот$/ }).check({ force: true });
+  await page.getByRole('radio', { name: avatars.pong.alt }).check();
   const name = page.getByLabel('Ник', { exact: true });
   const dice = page.getByRole('button', { name: 'Случайный ник' });
   for (const nick of names) {
@@ -62,14 +63,33 @@ test('кубик: сначала ники героя, потом случайн�
     await expect(name).toHaveValue(nick);
   }
   await dice.click();
-  await expect(name).not.toHaveValue(new RegExp(`^(${names.join('|')}|Анна)$`));
   const last = await name.inputValue();
+  expect([...names, 'Анна', '']).not.toContain(last);
   await expect(page.locator('.seat.is-me .seat-name')).toHaveText(last);
   await page.getByRole('button', { name: '☕ за чаем' }).click();
   await expect(page.locator('.seat.is-me .seat-mood')).toHaveText('☕');
   await page.getByRole('button', { name: 'Убрать статус' }).click();
   await expect(page.getByLabel('Статус', { exact: true })).toHaveValue('');
   await expect(page.locator('.seat.is-me .seat-mood')).toHaveCount(0);
+  await page.close();
+});
+
+test('кубик доступен при вводе, пропускает текущий ник и начинает заново при возврате к коту', async ({ browser }) => {
+  const page = await enter(browser, 'Анна', null, { viewport: { width: 320, height: 640 }, hasTouch: true, isMobile: true });
+  await page.getByRole('button', { name: 'Мой профиль', exact: true }).tap();
+  const name = page.getByLabel('Ник', { exact: true });
+  const dice = page.getByRole('button', { name: 'Случайный ник' });
+  const glare = page.getByRole('radio', { name: avatars.glare.alt });
+  await glare.tap();
+  await dice.tap();
+  await expect(name).toHaveValue('Кот Судья');
+  await name.fill('Строгий взгляд');
+  await dice.tap();
+  await expect(name).not.toHaveValue('Строгий взгляд');
+  await page.getByRole('radio', { name: avatars.ginger.alt }).tap();
+  await glare.tap();
+  await dice.tap();
+  await expect(name).toHaveValue('Кот Судья');
   await page.close();
 });
 
@@ -145,13 +165,13 @@ test('внешность из одной вкладки не откатывае�
   await two.goto(one.url());
   await expect(two.locator('.couch')).toBeVisible();
   await one.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  await one.getByRole('radio', { name: /Робот$/ }).check({ force: true });
+  await one.getByRole('radio', { name: avatars.doublecat.alt }).check();
   await two.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  await expect(two.getByRole('radio', { name: /Робот$/ })).toBeChecked();
+  await expect(two.getByRole('radio', { name: avatars.doublecat.alt })).toBeChecked();
   await two.getByRole('button', { name: '☕ за чаем' }).click();
   await expect(one.locator('.seat.is-me .seat-mood')).toHaveText('☕');
-  await expect(one.getByRole('radio', { name: /Робот$/ })).toBeChecked();
-  expect(await one.evaluate(() => localStorage.getItem('synckal:avatar'))).toBe('robot');
+  await expect(one.getByRole('radio', { name: avatars.doublecat.alt })).toBeChecked();
+  expect(await one.evaluate(() => localStorage.getItem('synckal:avatar'))).toBe('doublecat');
   // статус из второй вкладки виден в первой, не пропадает при обрыве связи и убирается откуда угодно
   const mood = one.getByLabel('Статус', { exact: true });
   await expect(mood).toHaveValue('☕ за чаем');
@@ -165,23 +185,31 @@ test('внешность из одной вкладки не откатывае�
   await context.close();
 });
 
-test('своя картинка превращается в пиксельную и доходит до гостя', async ({ browser }) => {
+test('старую картинку заменяет готовый аватар, выбор виден гостю', async ({ browser }) => {
   const page = await enter(browser, 'Анна');
-  const guest = await enter(browser, 'Борис', page.url());
+  await page.evaluate(() => {
+    const picture = 'px:' + 'f0a'.repeat(16) + ':' + 'A'.repeat(683) + '=';
+    localStorage.setItem('synckal:avatar', picture);
+    localStorage.setItem('synckal:picture', picture);
+  });
+  await page.reload();
   await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  const file = page.locator('.cast-own input');
-  await file.setInputFiles({ name: 'битая.png', mimeType: 'image/png', buffer: Buffer.from('не картинка') });
-  await expect(page.locator('.toast')).toContainText('Не получилось открыть картинку');
-  await file.setInputFiles('public/og.png');
-  await expect(page.getByRole('radio', { name: 'Своя картинка' })).toBeChecked();
-  const face = guest.getByRole('button', { name: 'Профиль: Анна' }).locator('.seat-body.is-pic img');
-  await expect(face).toHaveAttribute('src', /^data:image\/png/);
-  expect(await face.evaluate((el) => el.naturalWidth)).toBe(128); // 32 точки, каждая вчетверо крупнее
-  // выбрали персонажа — картинка остаётся в наборе
-  await page.getByRole('radio', { name: /Киберкот$/ }).check({ force: true });
-  await expect(face).toHaveCount(0);
-  await page.getByRole('radio', { name: 'Своя картинка' }).check({ force: true });
-  await expect(face).toHaveCount(1);
+  const chosen = await page.evaluate(() => localStorage.getItem('synckal:avatar'));
+  expect(Object.keys(avatars)).toContain(chosen);
+  expect(await page.evaluate(() => localStorage.getItem('synckal:picture'))).toBeNull();
+  await expect(page.locator('.sheet input[type=file]')).toHaveCount(0);
+  const tiles = page.locator('.cast img');
+  await expect(tiles).toHaveCount(Object.keys(avatars).length);
+  expect(await tiles.evaluateAll((imgs) => new Set(imgs.map((img) => img.src)).size)).toBe(Object.keys(avatars).length);
+  await page.evaluate(() => localStorage.setItem('synckal:avatar', 'scream'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
+  await expect(page.getByLabel('Ник', { exact: true })).toHaveValue('Анна');
+  await expect(page.locator('.cast input:checked')).toHaveCount(1);
+  const guest = await enter(browser, 'Борис', page.url());
+  await page.getByRole('radio', { name: avatars.voidcat.alt }).check();
+  const src = await page.locator('.me-ava img').getAttribute('src');
+  await expect(guest.getByRole('button', { name: 'Профиль: Анна' }).locator('.seat-body img').first()).toHaveAttribute('src', src);
   await page.close();
   await guest.close();
 });
@@ -250,40 +278,56 @@ test('настройки: название комнаты у всех, личн�
   await guest.close();
 });
 
-test('первый вход: герой и его ник уже подобраны, свой ник при листании не теряется', async ({ browser }) => {
+test('первый вход: аватар без подписи, листание не меняет ник', async ({ browser }) => {
   const host = await enter(browser, 'Анна');
   const page = await enter(browser, null, host.url());
   const box = page.getByRole('dialog', { name: 'Кто садится на диван?' });
-  await expect(box.getByLabel('Ник', { exact: true })).not.toHaveValue('');
-  const who = box.locator('figcaption');
-  const before = await who.textContent();
+  const name = box.getByLabel('Ник', { exact: true });
+  await expect(box.getByRole('radio')).toHaveCount(0);
+  const who = box.getByRole('img');
+  await expect(box.locator('.welcome-cast')).toHaveText('');
+  const before = await who.getAttribute('aria-label');
+  const cat = Object.values(avatars).find((a) => a.alt === before);
+  await expect(name).not.toHaveValue('');
+  await box.getByRole('button', { name: 'Случайный ник' }).click();
+  await expect(name).toHaveValue(cat.names[0]);
   await box.getByRole('button', { name: 'Следующий герой' }).click();
-  await expect(who).not.toHaveText(before);
-  await box.getByLabel('Ник', { exact: true }).fill('Новенький');
+  await expect(who).not.toHaveAttribute('aria-label', before);
+  await expect(name).toHaveValue(cat.names[0]);
+  await name.fill('Новенький');
   await box.getByRole('button', { name: 'Следующий герой' }).click();
-  const chosen = await who.textContent();
+  const chosen = await who.getAttribute('aria-label');
   await box.getByRole('button', { name: 'Войти' }).click();
   await expect(host.getByRole('button', { name: 'Профиль: Новенький' })).toBeVisible();
   await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
-  await expect(page.getByRole('radio', { name: new RegExp(', ' + chosen + '$') })).toBeChecked();
+  await expect(page.getByRole('radio', { name: chosen })).toBeChecked();
   await host.close();
   await page.close();
 });
 
 test('на телефоне окна открываются на весь экран и ничего не вылезает за край', async ({ browser }, testInfo) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true });
+  let socket;
+  await context.routeWebSocket('**/ws', (ws) => {
+    ws.connectToServer();
+    socket = ws;
+  });
+  const page = await enter(context, 'Анна');
   for (const width of [320, 390]) {
-    const page = await enter(browser, 'Анна', null, { viewport: { width, height: 640 }, hasTouch: true, isMobile: true });
+    await page.setViewportSize({ width, height: 640 });
     await page.getByRole('button', { name: 'Мой профиль', exact: true }).click();
     const sheet = page.locator('.sheet');
     expect(await sheet.boundingBox()).toEqual({ x: 0, y: 0, width, height: 640 });
     expect(await page.locator('.sheet-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     await page.screenshot({ path: testInfo.outputPath(`me-${width}.png`) });
-    // уведомление видно поверх окна, а не под ним
-    await page.locator('.cast-own input').setInputFiles({ name: 'битая.png', mimeType: 'image/png', buffer: Buffer.from('нет') });
+    await page.getByRole('radio', { name: avatars.voidcat.alt }).tap();
+    await expect(sheet.locator('.cast')).toHaveText('Аватар');
+    await expect(sheet.locator('.cast [title]')).toHaveCount(0);
+    // Ошибка от сервера видна поверх модального окна.
+    socket.send(JSON.stringify({ t: 'error', text: 'Нет прав' }));
     const toast = page.locator('.toast');
     await expect(toast).toHaveClass(/is-on/);
     expect(await toast.evaluate((el) => el.matches(':popover-open'))).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath(`toast-${width}.png`) });
     await page.getByLabel('Закрыть').click();
     await expect(sheet).toHaveCount(0);
     await page.getByLabel('Настройки комнаты').click();
@@ -291,6 +335,6 @@ test('на телефоне окна открываются на весь экр
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await page.close();
   }
+  await context.close();
 });

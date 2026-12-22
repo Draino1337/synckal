@@ -55,7 +55,7 @@ export interface ChatMsg {
   who?: string; // User.who автора
   name?: string;
   color?: string;
-  avatar?: string; // только готовый герой; своя картинка — в User
+  avatar?: string;
   visit?: { who: string; name: string; color: string; avatar?: string; out?: boolean }; // зашёл или вышел
   play?: { vid: string; title: string; by: string }; // «включает» — карточка с обложкой
   add?: { uid: string; by: string; title: string }; // «добавляет в очередь» — подряд идущие склеиваются

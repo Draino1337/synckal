@@ -18,22 +18,18 @@ const ROOM_TTL = 10 * 60_000; // пустая комната живёт 10 ми�
 const CHAT_KEEP = 150;
 const QUEUE_MAX = 300;
 const RENAME_MS = 3000;
-// палитра и персонажи — общие с клиентом (src/lib/profile.ts)
+// Список котов общий с клиентом (src/lib/profile.ts).
 const { colors: COLORS, avatars: AVATARS } = JSON.parse(fs.readFileSync(new URL('./profile.json', import.meta.url), 'utf8'));
-// своя картинка: 16 цветов по 3 знака и 32×32 точки по 4 бита в base64 — ничего, кроме точек, внутрь не положить
-const PICTURE = /^px:[0-9a-f]{48}:[A-Za-z0-9+/]{683}=$/;
 
 const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
 // не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем
 const clip = (s, n) => (typeof s === 'string' ? s : '').trim().slice(0, n);
 const num = (v, def) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
-const preset = (avatar) => (Object.hasOwn(AVATARS, avatar ?? '') ? avatar : undefined);
-/** Внешность из сообщения клиента: только известные персонажи и цвета, остальное отбрасываем. */
+/** Внешность из сообщения клиента: только известные персонажи и текстовый статус, остальное отбрасываем. */
 function look(d) {
   const out = {};
-  if (typeof d.avatar === 'string' && (preset(d.avatar) || PICTURE.test(d.avatar))) out.avatar = d.avatar;
-  if (COLORS.includes(d.color)) out.color = d.color;
+  if (typeof d.avatar === 'string' && Object.hasOwn(AVATARS, d.avatar)) out.avatar = d.avatar;
   if (typeof d.status === 'string') out.status = clip(d.status, 40);
   return out;
 }
@@ -325,7 +321,7 @@ export async function createServer({
       if (this.mods.has(cid)) return 'mod';
       return 'user';
     }
-    /** цвет тому, кто ещё не выбрал свой: случайный из тех, которых в комнате нет */
+    /** Для ника выбираем случайный цвет из тех, которых в комнате нет. */
     freeColor() {
       const used = new Set([...this.members.values()].map((m) => m.color));
       const free = COLORS.filter((c) => !used.has(c));
@@ -462,8 +458,7 @@ export async function createServer({
         id: uid(10),
         ts: now(),
         text,
-        // свою картинку в каждое сообщение не кладём: клиент берёт её из списка участников
-        ...(from ? { uid: from.id, who: from.who, name: from.name, color: from.color, avatar: preset(from.avatar) } : { sys: true }),
+        ...(from ? { uid: from.id, who: from.who, name: from.name, color: from.color, avatar: from.avatar } : { sys: true }),
         ...extra,
       };
       this.chat.push(msg);
@@ -685,7 +680,7 @@ export async function createServer({
       m.lastPet = now();
       room.broadcast({ t: 'pet', name: m.name, color: m.color });
     },
-    // ник, персонаж, цвет и статус: в сообщении только то, что поменялось. Меняем во всех вкладках человека
+    // ник, персонаж и статус: в сообщении только то, что поменялось. Меняем во всех вкладках человека
     profile(room, m, d) {
       // отложенное раньше объединяем с новым: новое важнее, даже если это возврат к тому, что уже видят остальные
       const next = { ...m.held, ...look(d) };
@@ -813,7 +808,7 @@ export async function createServer({
     }, RENAME_MS);
     room.renames.set(m.cid, { from, timer });
   }
-  const visitor = (m) => ({ who: m.who, name: m.name, color: m.color, avatar: preset(m.avatar) });
+  const visitor = (m) => ({ who: m.who, name: m.name, color: m.color, avatar: m.avatar });
   const deny = (m) => m.room.send(m.ws, { t: 'error', text: 'Это может только ведущий или модератор' });
 
   // ───────── HTTP ─────────
@@ -915,8 +910,7 @@ export async function createServer({
       const list = [...rooms.values()]
         .filter((r) => r.settings.listed && r.members.size > 0)
         .map((r) => {
-          // свои картинки остаются внутри комнаты: на главную идут только готовые персонажи
-          const users = r.snapshot().users.map((u) => ({ name: u.name, color: u.color, role: u.role, avatar: preset(u.avatar) }));
+          const users = r.snapshot().users.map((u) => ({ name: u.name, color: u.color, role: u.role, avatar: u.avatar }));
           return {
             id: r.id,
             title: r.settings.title,
@@ -1033,7 +1027,7 @@ export async function createServer({
         if (!fresh) stats.reconnects++;
         if (cid === room.leaderCid || cid === room.creatorCid) room.restoring = false;
         const sameCid = [...room.members.values()].find((x) => x.cid === cid);
-        const { color, ...looks } = look(d);
+        const looks = look(d);
         const name = clip(d.name, 24);
         me = {
           id: uid(10),
@@ -1044,14 +1038,14 @@ export async function createServer({
           name: name || sameCid?.name || 'Гость',
           avatar: looks.avatar ?? sameCid?.avatar,
           status: looks.status ?? sameCid?.status,
-          color: color ?? sameCid?.color ?? room.freeColor(),
+          color: sameCid?.color ?? room.freeColor(),
           ws,
           room,
           ip,
         };
         // другие вкладки человека (или ещё не закрытое старое соединение) получают ту же внешность
         for (const x of room.members.values())
-          if (x.cid === cid) Object.assign(x, { name: me.name, avatar: me.avatar, status: me.status, color: me.color });
+          if (x.cid === cid) Object.assign(x, { name: me.name, avatar: me.avatar, status: me.status });
         room.members.set(me.id, me);
         room.emptySince = 0;
         room.send(ws, { t: 'welcome', you: me.id, room: room.snapshot(), chat: room.chat, now: now() });

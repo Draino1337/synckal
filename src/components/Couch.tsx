@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { ChatMsg, RoomState, User } from '../lib/room.ts';
-import { avatarUrl, isPicture } from '../lib/profile.ts';
-import { headTop } from '../lib/avatars.ts';
+import { headTop, spriteUrl } from '../lib/avatars.ts';
 import { thumb, WINTER } from '../lib/util.ts';
 import { Icon } from './Icon.tsx';
 
@@ -188,8 +187,7 @@ function Sitter({ user, me, left, width, last, says, hint, onOpen }: {
   hint: boolean;
   onOpen: () => void;
 }) {
-  const url = avatarUrl(user.avatar, user.color);
-  const pic = isPicture(user.avatar);
+  const url = spriteUrl(user.avatar);
   const mood = emoji(user.status);
   const role = user.role === 'leader' ? ' · ведущий' : user.role === 'mod' ? ' · модератор' : '';
   return (
@@ -201,11 +199,11 @@ function Sitter({ user, me, left, width, last, says, hint, onOpen }: {
       aria-label={me ? 'Мой профиль' : `Профиль: ${user.name}`}
       title={`${me ? 'Это ты' : user.name}${role}${user.status ? '\n' + user.status : ''}`}
     >
-      <span key={user.avatar ?? ''} className={pic ? 'seat-body is-pic' : 'seat-body'}>
+      <span key={user.avatar ?? ''} className="seat-body">
         {url ? <img src={url} alt="" draggable={false} /> : <b className="seat-letter">{[...user.name][0]?.toUpperCase()}</b>}
-        {url && !pic && <img className="seat-blink" src={avatarUrl(user.avatar, user.color, true)!} alt="" draggable={false} />}
+        {url && <img className="seat-blink" src={spriteUrl(user.avatar, true)!} alt="" draggable={false} />}
         {user.role === 'leader' && (
-          <svg className="seat-crown" style={{ top: (pic || !url ? 0 : headTop(user.avatar!) * PX) - 10 }} viewBox="0 0 8 4" shapeRendering="crispEdges" aria-hidden="true">
+          <svg className="seat-crown" style={{ top: headTop(user.avatar) * PX - 10 }} viewBox="0 0 8 4" shapeRendering="crispEdges" aria-hidden="true">
             <path fill="#ffd45e" d="M0 0h1v3H0zM3 0h2v3H3zM7 0h1v3H7zM1 1h1v2H1zM6 1h1v2H6zM2 2h1v1H2zM5 2h1v1H5z" />
             <path fill="#c98a2b" d="M0 3h8v1H0z" />
           </svg>
