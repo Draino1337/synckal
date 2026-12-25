@@ -37,14 +37,16 @@ test('Сатурн реагирует на перетаскивание, стр�
   await expect.poll(image).toEqual(initial);
 });
 
-test('после клика Сатурн продолжает вращаться', async ({ page }) => {
+test('после появления Сатурн рисуется в полном разрешении и продолжает вращаться после клика', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/');
   const planet = page.getByRole('button', { name: 'Сменить ракурс Сатурна' });
   await planet.click();
   // Дожидаемся окончания перелёта камеры и проверяем движение облаков.
   await page.waitForTimeout(1800);
-  const sample = () => planet.locator('canvas').evaluate(c =>
+  const canvas = planet.locator('canvas');
+  expect(await canvas.evaluate(c => c.width === c.clientWidth && c.height === c.clientHeight)).toBe(true);
+  const sample = () => canvas.evaluate(c =>
     Array.from(c.getContext('2d').getImageData(c.width / 2, c.height / 2, 2, 140).data)
   );
   const first = await sample();

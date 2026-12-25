@@ -25,8 +25,7 @@ export function Saturn() {
     let pointer: { id: number; x: number; y: number; time: number } | null = null;
     let render: ReturnType<typeof createSaturnRenderer>;
     let lastWidth = 0, lastHeight = 0, lastDpr = 0;
-    function resize() {
-      const { width, height } = surface.getBoundingClientRect();
+    function resize(width = lastWidth, height = lastHeight) {
       if (!width || !height || (width === lastWidth && height === lastHeight && devicePixelRatio === lastDpr)) return;
       lastWidth = width;
       lastHeight = height;
@@ -34,7 +33,8 @@ export function Saturn() {
       render = createSaturnRenderer(surface, width, height);
       refresh();
     }
-    const size = new ResizeObserver(resize);
+    // Масштаб и поворот при появлении не должны менять разрешение холста.
+    const size = new ResizeObserver(([{ contentRect }]) => resize(contentRect.width, contentRect.height));
     size.observe(surface);
 
     function refresh() {
@@ -130,7 +130,7 @@ export function Saturn() {
     el.addEventListener('lostpointercapture', up, { signal });
     el.addEventListener('click', changeView, { signal });
     el.addEventListener('keydown', key, { signal });
-    window.addEventListener('resize', resize, { signal });
+    window.addEventListener('resize', () => resize(), { signal });
     motion.addEventListener('change', refresh, { signal });
     document.addEventListener('visibilitychange', refresh, { signal });
     return () => {

@@ -45,9 +45,7 @@ const SNOW = '#eeecf8';
     Чтобы не отнимать кадры у страницы: холст в css-пикселях (на ретине браузер просто увеличивает его,
     звёзды-квадраты от этого не портятся), яркость — через globalAlpha без сборки строк цвета,
     а перерисовка — только когда что-то изменилось: прокрутка, летящая звезда или раз в 50 мс для мерцания. */
-export function Starfield({ snow }: { snow: boolean }) {
-  const snowing = useRef(snow);
-  snowing.current = WINTER && snow;
+export function Starfield() {
   const nebula = useRef<HTMLCanvasElement>(null);
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -208,11 +206,11 @@ export function Starfield({ snow }: { snow: boolean }) {
       acc += last ? Math.min(t - last, 64) : 16;
       last = t;
       const scroll = window.scrollY;
-      if (!meteors.length && scroll === lastScroll && acc < (snowing.current ? 32 : 50) && nextMeteor > acc) return;
+      if (!meteors.length && scroll === lastScroll && acc < (WINTER ? 32 : 50) && nextMeteor > acc) return;
       lastScroll = scroll;
       drawStars(t, scroll);
       drawMeteors(acc);
-      if (snowing.current) drawSnow(acc, t);
+      if (WINTER) drawSnow(acc, t);
       acc = 0;
     };
 

@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { RoomState } from '../lib/room.ts';
 import { setPref, usePrefs, type Prefs } from '../lib/prefs.ts';
 import { chime } from '../lib/sound.ts';
-import { WINTER } from '../lib/util.ts';
 import { Field } from './Field.tsx';
 import { Icon } from './Icon.tsx';
 
@@ -79,8 +78,6 @@ export function Settings({ room, leader, creator, send }: { room: RoomState; lea
           }}
         />
         <Toggle icon="door" title="Показывать, кто зашёл и вышел" checked={prefs.visits} onChange={(on) => setPref('visits', on)} />
-        <Toggle icon="light" title="Подсветка вокруг видео" checked={prefs.light} onChange={(on) => setPref('light', on)} />
-        {WINTER && <Toggle icon="snow" title="Снег и гирлянда" checked={prefs.festive} onChange={(on) => setPref('festive', on)} />}
       </section>
 
       {!leader && (

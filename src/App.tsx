@@ -10,7 +10,6 @@ import { HeaderClock } from './components/HeaderClock.tsx';
 import { Home } from './pages/Home.tsx';
 import { RoomScene } from './components/RoomScene.tsx';
 import { Room } from './pages/Room.tsx';
-import { usePrefs } from './lib/prefs.ts';
 import { WINTER } from './lib/util.ts';
 
 export default function App() {
@@ -22,7 +21,6 @@ export default function App() {
   const face = useRef<HTMLPreElement>(null);
   const [lobby, setLobby] = useState<Presence | null>(null);
   const leaving = isHome && inRoom;
-  const { festive } = usePrefs();
   const lost = !roomId && !isHome;
 
   useEffect(() => {
@@ -39,7 +37,7 @@ export default function App() {
 
   return (
     <>
-      <Starfield snow={festive} />
+      <Starfield />
       <header className="hdr">
         <div className="hdr-in">
           <a href="/" onClick={(e) => (location.pathname === "/" ? (e.preventDefault(), window.scrollTo({ top: 0, behavior: "smooth" })) : link(e))} className="logo" aria-label="divan.watch — на главную">
@@ -49,7 +47,7 @@ export default function App() {
           <HeaderStatus home={isHome} lobby={lobby} inRoom={inRoom} />
           <HeaderClock />
         </div>
-        {WINTER && festive && <Garland />}
+        {WINTER && <Garland />}
       </header>
       <main key={section} className={pageClass}>
         {leaving && <RoomScene mode="leave" />}

@@ -4,7 +4,6 @@ import { VideoReveal } from './VideoReveal.tsx';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { expectedPos, type PlayerState } from '../lib/room.ts';
 import { loadYT, S, YT_ERRORS } from '../lib/youtube.ts';
-import { usePrefs } from '../lib/prefs.ts';
 import { fmtTime, store } from '../lib/util.ts';
 import { EmptyPlayer } from './EmptyPlayer.tsx';
 import { Icon } from './Icon.tsx';
@@ -115,7 +114,6 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const [vol, setVol] = useState(() => Number(store.get('vol') ?? 80));
   const [muted, setMuted] = useState(() => store.get('muted') === '1');
   const [full, setFull] = useState(false);
-  const { light } = usePrefs();
   // субтитры по умолчанию выключены: YouTube сам включает их по настройкам аккаунта/браузера
   const [cc, setCc] = useState(() => store.get('cc') === '1');
   const ccRef = useRef(cc);
@@ -684,7 +682,7 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
 
   return (
     <>
-    {player.videoId && !full && !error && light && (
+    {player.videoId && !full && !error && (
       <AmbientLight key={player.videoId} id={player.videoId}
         storyboard={player.live ? null : info?.storyboard ?? null}
         time={cur} duration={dur} playing={player.playing && !blocked && !poster} />

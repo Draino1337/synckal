@@ -6,8 +6,6 @@ const DEFAULTS = {
   text: 'm' as 's' | 'm' | 'l', // размер текста в чате
   sound: false, // сигнал о чужом сообщении
   visits: true, // «заходит» и «выходит» в чате
-  light: true, // подсветка вокруг видео
-  festive: true, // снег и гирлянда
 };
 export type Prefs = typeof DEFAULTS;
 

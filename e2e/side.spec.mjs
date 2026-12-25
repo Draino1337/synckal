@@ -267,6 +267,7 @@ test('настройки: название комнаты у всех, личн�
   const sheet = guest.getByRole('dialog', { name: 'Настройки' });
   await expect(sheet.getByLabel('Название комнаты')).toHaveCount(0);
   await expect(sheet.getByText('Распустить комнату')).toHaveCount(0);
+  await expect(sheet.getByText(/Подсветка|гирлянда/)).toHaveCount(0);
   await sheet.getByLabel('Крупный').check({ force: true });
   await sheet.getByText('Показывать, кто зашёл и вышел').click();
   await expect(guest.locator('.msg-sys.is-visit')).toHaveCount(0);
