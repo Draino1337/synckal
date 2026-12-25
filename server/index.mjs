@@ -867,7 +867,6 @@ export async function createServer({
         (n ? ` · ${n} ${plural(n, 'человек смотрит', 'человека смотрят', 'человек смотрят')}` : '') +
         '. Заходи!';
     }
-    const tags = `<meta name="robots" content="noindex" />`;
     return (
       html
         // og:url и canonical
@@ -881,7 +880,7 @@ export async function createServer({
         .replace(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`)
         .replace(/(<meta property="og:title" content=")[^"]*/, (_, a) => a + esc(title))
         .replace(/(<meta property="og:description" content=")[^"]*/, (_, a) => a + esc(desc))
-        .replace('</head>', tags + '</head>')
+        .replace(/(<meta name="robots" content=")[^"]*/, '$1noindex')
     );
   }
 
