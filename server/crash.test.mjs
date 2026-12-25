@@ -58,6 +58,15 @@ test('управляющие символы и половинка эмодзи �
   assert.equal((await host.state((r) => r.settings.title)).settings.title, 'ки но \ufffd');
 });
 
+test('ник из невидимых знаков не проходит, соединение без входа в комнату закрывается', async (t) => {
+  const { port, create, join } = await boot(t, { joinWait: 60 });
+  const host = await join(await create(), 'host', { name: '\u200b\u2060\ufeff' });
+  assert.equal((await host.next('welcome')).room.users[0].name, 'Гость');
+  const silent = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  await new Promise((r) => silent.on('close', r));
+  assert.equal(host.ws.readyState, WebSocket.OPEN);
+});
+
 test('у главной и комнаты свои адреса для поисковика, заголовки безопасности на месте', async (t) => {
   const { base, create } = await boot(t);
   const id = await create();

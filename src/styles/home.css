@@ -3,7 +3,7 @@
 .home > .wrap {
   display: grid;
   gap: 8px;
-  max-width: 1380px;
+  max-width: max(1380px, min(72vw, 142svh)); /* на 2K и 4K растёт вместе с экраном */
 }
 
 .hero {
@@ -84,7 +84,7 @@
       animation-range: 0 100svh;
     }
     /* в одну колонку текст стоит ниже Сатурна и уходит с экрана позже */
-    @media (max-width: 960px) {
+    @media (max-width: 560px), (max-width: 1200px) and (orientation: portrait) {
       .hero-text {
         animation-range: 52svh 100svh;
       }
@@ -125,7 +125,7 @@
 }
 /* на невысоком экране заголовок мельче, чтобы лента комнат влезла целиком; рядом со сценой — и на узком */
 .hero-h {
-  font-size: clamp(40px, min(4.8vw, 10.5vh), 72px);
+  font-size: clamp(28px, min(4.8vw, 10.5vh), max(72px, min(3.9vw, 7vh)));
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.045em;
@@ -146,13 +146,17 @@
   box-shadow: 0 0 14px #a07dff99;
 }
 .hero-cta .btn-primary {
-  height: 54px;
-  padding: 0 28px;
-  font-size: 16.5px;
+  height: max(54px, min(2.6vw, 5vh));
+  padding: 0 max(28px, 1.3vw);
+  font-size: max(16.5px, min(0.8vw, 1.55vh));
 }
 .hero-cta .q-field,
 .hero-cta .btn-ghost {
-  height: 46px;
+  height: max(46px, min(2.2vw, 4.3vh));
+}
+.hero-cta .q-field input,
+.hero-cta .btn-ghost {
+  font-size: max(14px, min(0.68vw, 1.32vh));
 }
 .hero-cta {
   display: flex;
@@ -165,7 +169,7 @@
   gap: 8px;
 }
 .join .q-field {
-  width: 260px;
+  width: max(260px, min(12.5vw, 24vh));
 }
 .home-err {
   max-width: 520px;
@@ -209,7 +213,7 @@
 }
 .rooms-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(250px, 13vw), 1fr));
   gap: 30px 22px;
 }
 .rc-wait {
@@ -445,6 +449,17 @@
   background: none;
   translate: -50% 0;
 }
+/* высота холста — целое число пикселей на точку сцены: 2, 3 или 4 (DivanScene.tsx) */
+@media (min-width: 2200px) {
+  .divan canvas {
+    height: 528px;
+  }
+  .divan-screen {
+    top: 88px;
+    width: 336px;
+    height: 184px;
+  }
+}
 @media (max-width: 699px) {
   .divan canvas {
     height: 264px;
@@ -502,7 +517,7 @@
 
 .saturn {
   position: relative;
-  width: min(51.5vw, 738px, max(420px, 93svh));
+  width: min(51.5vw, max(738px, min(36vw, 72svh)), 93svh);
   justify-self: center;
   aspect-ratio: 1536 / 1248;
   user-select: none;
@@ -555,7 +570,24 @@
 .saturn-planet:not([data-explored]):is(:hover, :focus-visible) + #saturn-tip {
   opacity: .85;
 }
-@media (max-width: 960px) {
+/* телефон боком: заголовок и Сатурн рядом, кнопки помещаются в первый экран */
+@media (max-width: 960px) and (orientation: landscape) {
+  .hero-text {
+    gap: 20px;
+  }
+  .join {
+    width: 100%;
+  }
+  .join .q-field {
+    flex: 1;
+    width: auto;
+    max-width: 260px;
+  }
+  .saturn {
+    width: min(51.5vw, 80svh);
+  }
+}
+@media (max-width: 560px), (max-width: 1200px) and (orientation: portrait) {
   .hero {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -564,6 +596,16 @@
   }
   .saturn {
     order: -1;
-    width: min(100%, max(210px, calc(108svh - 420px)), 560px);
+    width: min(100%, max(210px, calc(108svh - 420px)), max(560px, 72vw));
+  }
+}
+/* планшет и вертикальный монитор: одна колонка по центру */
+@media (min-width: 561px) and (max-width: 1200px) and (orientation: portrait) {
+  .hero-text {
+    justify-items: center;
+    text-align: center;
+  }
+  .hero-cta {
+    justify-content: center;
   }
 }

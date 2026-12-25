@@ -2,8 +2,6 @@
 /* на широком экране страница ровно в окно и не прокручивается: плеер подстраивается под высоту,
    прокручиваются только чат и очередь */
 .room {
-  max-width: 1760px;
-  margin: 0 auto;
   padding: 16px 24px;
 }
 .room-grid {
@@ -82,7 +80,7 @@
     --gap: 16px;
     --video: min(calc(100cqw - var(--side) - var(--gap)), calc((100cqh - var(--reserve)) * 16 / 9));
     gap: var(--gap);
-    grid-template-columns: var(--video) minmax(0, 480px);
+    grid-template-columns: var(--video) minmax(0, clamp(480px, 22vw, 640px));
     justify-content: center;
     height: calc(var(--video) * 9 / 16 + var(--reserve));
   }
@@ -815,7 +813,8 @@
   display: block;
   height: 100%;
   background: var(--a);
-  transition: width 1s linear;
+  transform-origin: 0 0;
+  transition: transform 1s linear; /* не width: та пересчитывала бы раскладку комнаты каждый кадр */
 }
 .q-label {
   margin: 4px 0 -4px;
@@ -1376,10 +1375,26 @@ button.q-thumb:focus-visible svg {
 
 /* ───────── узкие экраны: колонка под плеером ───────── */
 @media (max-width: 1080px) {
+  .room {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    min-height: calc(100svh - var(--hdr));
+  }
+  .room-grid {
+    grid-template-rows: auto 1fr;
+  }
   .feed {
     order: -1; /* на телефоне чат сразу под видео, участники и настройки — ниже */
-    height: 520px;
-    flex: none;
+    flex: 1 0 520px; /* на высоком экране чат занимает всё, что осталось */
+  }
+}
+/* телефон боком: видео вместе с кнопками помещается под шапкой целиком */
+@media (max-width: 1080px) and (orientation: landscape) {
+  .room-stage,
+  .now-row {
+    width: 100%;
+    max-width: max(280px, calc((100svh - var(--hdr) - 64px) * 16 / 9));
+    margin-inline: auto;
   }
 }
 @media (max-width: 720px) {

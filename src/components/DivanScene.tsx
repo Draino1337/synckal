@@ -220,7 +220,7 @@ export function DivanScene({ rooms }: { rooms: number }) {
 
     const build = () => {
       const width = Math.round(canvas.getBoundingClientRect().width);
-      const scale = width < 700 ? 2 : 3;
+      const scale = Math.round(canvas.clientHeight / H); // размер задаёт home.css
       if (!width || Math.ceil(width / scale) === w) return;
       w = canvas.width = land.width = Math.ceil(width / scale);
       canvas.height = land.height = H;

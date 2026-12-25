@@ -25,9 +25,9 @@ const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
 // не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем. NUL и половинку эмодзи
 // не принимает PostgreSQL: ошибка записи роняет /api/health, и Render перезапускает сервер. Знаки направления письма
-// переворачивают чужие строки в чате
+// переворачивают чужие строки в чате, невидимые знаки дают пустой ник или двойника чужого
 const clip = (s, n) =>
-  (typeof s === 'string' ? s : '').replace(/[\0-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, n).toWellFormed();
+  (typeof s === 'string' ? s : '').replace(/[\0-\x1f\x7f\u061c\u200b\u200e\u200f\u2028-\u202e\u2060\u2066-\u2069\ufeff]/g, ' ').trim().slice(0, n).toWellFormed();
 const num = (v, def) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
 /** Внешность из сообщения клиента: только известные персонажи и текстовый статус, остальное отбрасываем. */
 function look(d) {
@@ -226,6 +226,7 @@ export async function createServer({
   // shortcut: считаем частоту, а не число открытых соединений; ограничить и его, если начнут копить
   joinLimit = limiter(40, 1500),
   messageLimit = limiter(400, 40),
+  joinWait = 15_000,
   recoveryKey = process.env.DATABASE_URL ? null : process.env.ROOM_RECOVERY_KEY,
 } = {}) {
   store ??= await openStore();
@@ -908,7 +909,7 @@ export async function createServer({
       return lookup(url.searchParams, clientIp(req))
         .then(([status, data]) => {
           for (const { id, title, author } of data.items ?? []) {
-            metaCache.set(id, { title, author });
+            metaCache.set(id, { title: clip(title, 200) || id, author: clip(author, 100) });
             if (metaCache.size > 5000) metaCache.delete(metaCache.keys().next().value);
           }
           json(res, status, data);
@@ -1001,6 +1002,9 @@ export async function createServer({
     ws.isAlive = true;
     ws.on('error', () => {}); // битый или слишком большой кадр: ws закроет только это соединение, без обработчика падает весь процесс
     ws.on('pong', () => (ws.isAlive = true));
+    // вкладка входит в комнату сразу; кто молчит, только занимает соединение
+    const idle = setTimeout(() => me || ws.terminate(), joinWait);
+    ws.on('close', () => clearTimeout(idle));
 
     // отклонённый промис слушателя без catch завершает процесс — со всеми комнатами
     ws.on('message', (raw) => onMessage(raw).catch((e) => console.error('ws message', e)));

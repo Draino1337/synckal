@@ -101,7 +101,7 @@
   gap: min(3.7cqh, 28px);
 }
 .standby-title {
-  font: 800 min(5.4cqw, 9.6cqh, 76px)/1.12 var(--font);
+  font: 800 min(5.4cqw, 9.6cqh, 140px)/1.12 var(--font);
   color: #f6f3ff;
   letter-spacing: -0.05em;
   white-space: nowrap;
@@ -122,10 +122,10 @@
 .standby-actions .btn {
   --off: 4px;
   margin: 0;
-  height: clamp(38px, 5.5cqw, 56px);
-  width: clamp(168px, 22cqw, 236px);
+  height: clamp(38px, 5.5cqw, max(56px, 3.6cqw));
+  width: clamp(168px, 22cqw, max(236px, 15cqw));
   padding: 0 8px;
-  font-size: clamp(13px, 1.65cqw, 17px);
+  font-size: clamp(13px, 1.65cqw, max(17px, 1.1cqw));
   font-weight: 700;
 }
 .standby-actions .btn-ghost {

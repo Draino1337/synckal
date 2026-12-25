@@ -8,7 +8,17 @@ export async function fileStore(dir) {
   return {
     async load() {
       const files = (await fs.readdir(dir)).filter((f) => /^[a-z0-9-]{3,32}\.json$/.test(f));
-      return Promise.all(files.map(async (f) => JSON.parse(await fs.readFile(path.join(dir, f), 'utf8'))));
+      const rooms = await Promise.all(
+        files.map(async (f) => {
+          const text = await fs.readFile(path.join(dir, f), 'utf8');
+          try {
+            return JSON.parse(text);
+          } catch {
+            console.error('Повреждён файл комнаты, пропускаем', f); // одна комната не должна мешать запуску остальных
+          }
+        }),
+      );
+      return rooms.filter(Boolean);
     },
     async put(id, data) {
       const file = path.join(dir, id + '.json');

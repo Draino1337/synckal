@@ -423,28 +423,59 @@ test('черновик чата сохраняется при переходе �
   await checkBackground('rgb(16, 15, 25)');
 });
 
-test('плеер и чат сохраняют умеренную ширину и равные поля', async ({ page }) => {
+test('плеер и чат занимают экран от ноутбука до 4K, поля равные', async ({ page }) => {
   await setup(page, 'Алиса');
   await page.goto('/');
   await page.getByText('Создать комнату').click();
   await expect(page.locator('.feed')).toBeVisible();
-  for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440]]) {
+  for (const [width, height] of [[1366, 768], [1920, 1080], [2560, 1440], [3840, 2160]]) {
     await page.setViewportSize({ width, height });
     const video = await page.locator('.pl-screen').boundingBox();
     const feed = await page.locator('.feed').boundingBox();
     expect(video.x).toBeGreaterThanOrEqual(20);
     expect(video.width / video.height).toBeCloseTo(16 / 9, 2);
-    if (width >= 1920) {
-      expect(video.width).toBeGreaterThan(1274);
-      expect(video.width).toBeLessThanOrEqual(1310);
-      expect(feed.width).toBeLessThanOrEqual(400);
-    }
+    // пустые поля по бокам — не больше десятой части экрана
+    expect(video.x).toBeLessThan(width / 10);
     expect(feed.width).toBeGreaterThan(380);
+    expect(feed.width).toBeLessThanOrEqual(640);
     expect(feed.x).toBeGreaterThan(video.x + video.width);
     expect(width - feed.x - feed.width).toBeCloseTo(video.x, 0);
     expect(feed.y + feed.height).toBeLessThanOrEqual(height);
     await expect(page.locator('.pl-bar')).toBeInViewport({ ratio: 1 });
   }
+});
+
+test('на телефоне боком видео с кнопками помещается под шапкой, на вертикальном мониторе чат доходит до низа', async ({ page }) => {
+  await setup(page, 'Алиса');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/');
+  const create = page.getByText('Создать комнату');
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.join')).toBeInViewport({ ratio: 1 });
+  await create.click();
+  await expect(page.locator('.feed')).toBeVisible();
+  expect((await page.locator('.pl').boundingBox()).height).toBeLessThanOrEqual(390 - 48);
+  await page.setViewportSize({ width: 1080, height: 1840 });
+  const side = await page.locator('.room-side').boundingBox();
+  expect(side.y + side.height).toBeGreaterThan(1840 - 40);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(1840);
+});
+
+test('горячие клавиши работают после щелчка по громкости и с Caps Lock', async ({ page }) => {
+  await setup(page, 'Алиса');
+  await page.goto('/');
+  await page.getByText('Создать комнату').click();
+  await add(page, 'aaaaaaaaaaa');
+  await expect(page.getByLabel('Пауза', { exact: true })).toBeVisible();
+  await page.getByLabel('Громкость').click();
+  await page.keyboard.press('Space');
+  await expect(page.getByLabel('Играть', { exact: true })).toBeVisible();
+  await page.keyboard.press('K');
+  await expect(page.getByLabel('Пауза', { exact: true })).toBeVisible();
+  // стрелки на ползунке остаются громкостью и не перематывают комнату
+  const volume = Number(await page.getByLabel('Громкость').inputValue());
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByLabel('Громкость')).toHaveValue(String(volume + 1));
 });
 
 test('дальняя перемотка не откатывается при устаревшем времени YouTube', async ({ page, browser }) => {

@@ -96,7 +96,9 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   const [blocked, setBlocked] = useState(false); // браузер не дал включить звук — играем без звука
   const [cur, setCur] = useState(0);
   const [dur, setDur] = useState(0);
-  useEffect(() => onDur?.(dur), [dur, onDur]);
+  // у эфира длина растёт всё время и никому не нужна: не перерисовываем из-за неё всю комнату
+  const shownDur = player.live ? 0 : dur;
+  useEffect(() => onDur?.(shownDur), [shownDur, onDur]);
   const [buf, setBuf] = useState(0);
   const [waiting, setWaiting] = useState(false);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -613,17 +615,20 @@ export function Player({ player, serverNow, canControl, send, notify, info, onDu
   // горячие клавиши, когда фокус не в поле ввода
   const keys = useRef<(e: KeyboardEvent) => void>(() => {});
   keys.current = (e) => {
-    const tag = (e.target as HTMLElement).tagName;
-    if (document.querySelector('dialog:modal') || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const { tagName: tag, type } = e.target as HTMLInputElement;
+    // после щелчка по громкости или перемотке фокус остаётся на ползунке: ему нужны только стрелки
+    const typing = tag === 'INPUT' && (type !== 'range' || e.key.startsWith('Arrow'));
+    if (document.querySelector('dialog:modal') || typing || tag === 'TEXTAREA' || tag === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
     if (native && e.key === 'Escape') return closeSettings();
     // пробел на кнопке или ссылке нажимает её саму — иначе вышло бы два действия сразу
     if (e.key === ' ' && (tag === 'BUTTON' || tag === 'A')) return;
-    if (e.key === ' ' || e.key === 'k' || e.key === 'л') toggle();
-    else if (e.key === 'c' || e.key === 'с') setCc((v) => !v);
+    const key = e.key.toLowerCase(); // Caps Lock
+    if (key === ' ' || key === 'k' || key === 'л') toggle();
+    else if (key === 'c' || key === 'с') setCc((v) => !v);
     else if (e.key === 'ArrowLeft') seekTo(localPos() - 5);
     else if (e.key === 'ArrowRight') seekTo(localPos() + 5);
-    else if (e.key === 'f' || e.key === 'а') toggleFull();
-    else if (e.key === 'm' || e.key === 'ь') toggleMute();
+    else if (key === 'f' || key === 'а') toggleFull();
+    else if (key === 'm' || key === 'ь') toggleMute();
     else return;
     e.preventDefault();
   };

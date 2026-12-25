@@ -100,7 +100,7 @@ function NowCard({ player, dur, serverNow }: Pick<Props, 'player' | 'dur' | 'ser
         </small>
         <b title={player.title}>{player.title}</b>
         <i className="q-now-bar">
-          <i style={{ width: player.live ? '100%' : dur ? `${(pos / dur) * 100}%` : 0 }} />
+          <i style={{ transform: `scaleX(${player.live ? 1 : dur ? pos / dur : 0})` }} />
         </i>
       </div>
     </div>

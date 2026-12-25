@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { outbox, MAX_BUFFER } from './outbox.mjs';
-import { writer } from './storage.mjs';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileStore, writer } from './storage.mjs';
+
+test('повреждённый файл одной комнаты не мешает загрузить остальные', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'synckal-'));
+  t.after(() => fs.rm(dir, { recursive: true }));
+  const store = await fileStore(dir);
+  await store.put('good', { id: 'good' });
+  await fs.writeFile(path.join(dir, 'bad.json'), '{"id":');
+  assert.deepEqual(await store.load(), [{ id: 'good' }]);
+});
 
 test('медленное соединение получает последний снимок и все события, переполнение отключает только его', async () => {
   const ws = new EventEmitter();

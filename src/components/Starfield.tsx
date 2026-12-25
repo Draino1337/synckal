@@ -75,8 +75,8 @@ export function Starfield() {
     let lastScroll = -1;
 
     const build = () => {
-      w = window.innerWidth;
-      h = window.innerHeight;
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
       canvas.width = w;
       canvas.height = h;
       const count = Math.round((w * h) / 1750);
@@ -221,6 +221,8 @@ export function Starfield() {
     else drawStill();
 
     const onResize = () => {
+      // на телефоне resize приходит, и когда прячется адресная строка; размер холста (100lvh) при этом прежний
+      if (canvas.clientWidth === w && canvas.clientHeight === h) return;
       build();
       if (still) drawStill();
     };
