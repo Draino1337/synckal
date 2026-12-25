@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#b8a7f0" d="M1 3h14v10H1z"/><path fill="#0a0a0c" d="M6 5h1v6H6zM7 6h1v4H7zM8 7h1v2H8z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- диван-кот: спинка с ушами и сонными глазами, тёплые подушки; крупные края — на чётных координатах, чтобы не мылились в 16 точках -->
+  <path fill="#4f3a9e" d="M4 27h4v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM24 27h4v3a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1z"/>
+  <path fill="#9d83f2" d="M4 22V4c0-1.8 2.1-2.7 3.4-1.5L11.6 6h8.8l4.2-3.5C25.9 1.3 28 2.2 28 4v18z"/>
+  <path fill="#7f64de" d="M6 18h20v10H6z"/>
+  <path fill="#ffc891" d="M7 19h7a1.5 1.5 0 0 1 1.5 1.5V24H7zM25 19h-7a1.5 1.5 0 0 0-1.5 1.5V24H25z"/>
+  <path fill="#bfadff" d="M0 17a4 4 0 0 1 8 0v11H3a3 3 0 0 1-3-3zM32 17a4 4 0 0 0-8 0v11h5a3 3 0 0 0 3-3z"/>
+  <path fill="none" stroke="#2a1b59" stroke-width="1.8" stroke-linecap="round" d="M9.2 11.5q2.3 2.8 4.6 0M18.2 11.5q2.3 2.8 4.6 0"/>
+</svg>
