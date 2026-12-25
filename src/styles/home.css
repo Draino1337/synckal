@@ -204,13 +204,6 @@
   color: var(--ink);
   font-size: 16px;
 }
-/* о чём сайт — словами, которые ищут; тот же текст в index.html, для поисковиков без JS */
-.home-about {
-  max-width: 68ch;
-  color: var(--sky);
-  font-size: 15px;
-  text-wrap: pretty;
-}
 .rooms-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(max(250px, 13vw), 1fr));
