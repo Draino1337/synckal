@@ -23,8 +23,11 @@ const { colors: COLORS, avatars: AVATARS } = JSON.parse(fs.readFileSync(new URL(
 
 const now = () => Date.now();
 const uid = (n = 8) => crypto.randomBytes(n).toString('base64url').slice(0, n);
-// не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем
-const clip = (s, n) => (typeof s === 'string' ? s : '').trim().slice(0, n);
+// не-строки от клиента (объект с кривым toString роняет String()) просто отбрасываем. NUL и половинку эмодзи
+// не принимает PostgreSQL: ошибка записи роняет /api/health, и Render перезапускает сервер. Знаки направления письма
+// переворачивают чужие строки в чате
+const clip = (s, n) =>
+  (typeof s === 'string' ? s : '').replace(/[\0-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g, ' ').trim().slice(0, n).toWellFormed();
 const num = (v, def) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : def);
 /** Внешность из сообщения клиента: только известные персонажи и текстовый статус, остальное отбрасываем. */
 function look(d) {
@@ -219,6 +222,10 @@ export async function createServer({
   dist = DIST,
   lookup = catalog(),
   createLimit = limiter(10, 6000),
+  // подключения и все сообщения с одного адреса: каждая команда рассылается всей комнате. Запас — на 300 видео разом
+  // shortcut: считаем частоту, а не число открытых соединений; ограничить и его, если начнут копить
+  joinLimit = limiter(40, 1500),
+  messageLimit = limiter(400, 40),
   recoveryKey = process.env.DATABASE_URL ? null : process.env.ROOM_RECOVERY_KEY,
 } = {}) {
   store ??= await openStore();
@@ -832,7 +839,7 @@ export async function createServer({
   // плеер — iframe API YouTube, обложки и раскадровки — i.ytimg.com; frame-ancestors запрещает встраивать сайт в чужой iframe
   const CSP =
     "default-src 'self'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com; img-src 'self' data: https://i.ytimg.com; " +
-    "style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'";
+    "style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
   function json(res, code, body) {
     res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -862,7 +869,8 @@ export async function createServer({
     const tags = `<meta name="robots" content="noindex" />`;
     return (
       html
-        .replace(/(<meta property="og:url" content=")[^"]*/, (_, a) => a + `https://divan.watch/r/${id}`)
+        // og:url и canonical
+        .replaceAll('"https://divan.watch/"', `"https://divan.watch/r/${id}"`)
         // играет видео — вместо общей картинки сайта его обложка
         .replace(
           /(<meta property="og:image" content=")[^"]*/,
@@ -880,6 +888,9 @@ export async function createServer({
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('strict-transport-security', 'max-age=31536000');
     res.setHeader('content-security-policy', CSP);
+    // не строже: без адреса сайта плеер YouTube не запускается (ошибка 153)
+    res.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
+    res.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
     // синхронная ошибка (кривой URL вроде «//», \0 в пути для fs.stat) иначе роняет весь процесс
     try {
       handle(req, res);
@@ -975,7 +986,12 @@ export async function createServer({
 
   // ───────── WebSocket ─────────
 
-  const wss = new WebSocketServer({ server, path: '/ws', maxPayload: backup ? 1024 * 1024 : 16 * 1024 });
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: backup ? 1024 * 1024 : 16 * 1024,
+    verifyClient: ({ req }, done) => done(joinLimit(clientIp(req)), 429), // клиент повторит сам, с растущей паузой
+  });
 
   wss.on('connection', (ws, req) => {
     /** @type {Member | null} */
@@ -990,6 +1006,7 @@ export async function createServer({
     ws.on('message', (raw) => onMessage(raw).catch((e) => console.error('ws message', e)));
 
     async function onMessage(raw) {
+      if (!messageLimit(ip)) return ws.terminate(); // не молчим, а обрываем: иначе поток так и занимал бы сервер
       let d;
       try {
         d = JSON.parse(raw.toString());
@@ -1114,6 +1131,8 @@ export async function createServer({
     }
     visitorLimit.sweep();
     createLimit.sweep();
+    joinLimit.sweep();
+    messageLimit.sweep();
     cachedLimit.sweep();
     addLimit.sweep();
     infoLimit.sweep();

@@ -704,6 +704,9 @@ a {
   color: var(--dim);
   text-align: center;
 }
+.shell p {
+  max-width: 68ch;
+}
 .shell h1 {
   color: var(--ink);
   font: 400 32px/1.1 var(--dot);

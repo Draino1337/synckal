@@ -163,7 +163,7 @@ export function Room({ id, onPresence }: { id: string; onPresence: (present: boo
     const t = room?.player.title;
     document.title = (missed ? `(${missed}) ` : '') + (t ? `▶ ${t} · ` : '') + (room?.settings.title || `Комната ${id}`) + ' · divan.watch';
     return () => {
-      document.title = 'divan.watch — смотрим YouTube вместе';
+      document.title = 'Смотреть YouTube вместе с друзьями онлайн — divan.watch';
     };
   }, [room?.player.title, room?.settings.title, id, missed]);
 

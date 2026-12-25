@@ -50,3 +50,22 @@ test('кривой ввод не роняет сервер', async (t) => {
   assert.notEqual(await st('/r/abc'), 404);
   assert.notEqual(await st('/'), 404);
 });
+
+test('управляющие символы и половинка эмодзи не доходят до сохранения: PostgreSQL их не принимает', async (t) => {
+  const { create, join } = await boot(t);
+  const host = await join(await create());
+  host.send({ t: 'settings', title: 'ки\u0000но\u202e\ud83d' });
+  assert.equal((await host.state((r) => r.settings.title)).settings.title, 'ки но \ufffd');
+});
+
+test('у главной и комнаты свои адреса для поисковика, заголовки безопасности на месте', async (t) => {
+  const { base, create } = await boot(t);
+  const id = await create();
+  const canonical = async (p) => (await (await fetch(base + p)).text()).match(/rel="canonical" href="([^"]*)/)?.[1];
+  assert.equal(await canonical('/'), 'https://divan.watch/');
+  assert.equal(await canonical('/r/' + id), 'https://divan.watch/r/' + id);
+  const { headers } = await fetch(base + '/');
+  assert.equal(headers.get('referrer-policy'), 'strict-origin-when-cross-origin');
+  assert.match(headers.get('permissions-policy'), /camera=\(\), microphone=\(\)/);
+  assert.match(headers.get('content-security-policy'), /form-action 'self'/);
+});

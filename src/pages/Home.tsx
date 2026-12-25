@@ -206,6 +206,9 @@ export function Home({ onPresence }: { onPresence: (data: Presence | null) => vo
           </div>
         )}
       </section>
+      <p className="home-about">
+        Совместный просмотр ютуба с друзьями онлайн, даже на расстоянии. Комната открывается по ссылке, пауза и перемотка — у всех сразу, есть общая очередь и чат. Бесплатно, прямо в браузере, без регистрации.
+      </p>
       </div>
       <DivanScene rooms={rooms?.length ?? 0} />
     </div>
